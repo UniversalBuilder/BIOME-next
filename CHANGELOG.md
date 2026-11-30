@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-alpha.16 - 2026-11-30
+
+- Add local Ollama model discovery and notebook tools for summaries, rewrites and French or English translations.
+- Compare two variants and restore the draft used for the last applied variant.
+
 ## 3.0.0-alpha.15 - 2026-11-30
 
 - Reference existing files from notebook entries and find their source entries in Files.

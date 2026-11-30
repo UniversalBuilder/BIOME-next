@@ -187,6 +187,15 @@ html[data-theme=graphite], html[data-theme=graphite] body { background: #14171c;
 }
 .note-toolbar button[aria-pressed=true] { color: #a4eeff; background: #49b7da26; border-color: #63cce670; }
 .note-tool-separator { flex: 0 0 1px; height: 18px; margin: 0 4px; background: #819bd34f; }
+#note-ai-toggle { margin-left: auto; }
+#note-ai-toggle[aria-expanded=true] { background: #49b7da26; border-color: #63cce670; }
+#note-ai-tools { flex-wrap: wrap; border-radius: 0; }
+#ollama-result { width: min(880px, 92vw); max-height: 85dvh; overflow: auto; }
+.ai-choice-heading { justify-content: space-between; align-items: center; }
+.ai-choice-heading h2 { margin: 0; }
+#ollama-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; align-items: start; }
+#ollama-cards button { display: grid; gap: 10px; text-align: left; padding: 16px; }
+#ollama-cards span { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 #form #text { min-height: 120px; margin: 0; padding: 12px; outline: none; }
 #form #text:empty::before { content: attr(data-placeholder); color: #99acc9; pointer-events: none; }
 #note-editor-error { color: var(--danger); }

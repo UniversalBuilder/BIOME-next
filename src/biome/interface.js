@@ -50,6 +50,152 @@ q('#open-settings').onclick = async () => {
   }
 };
 
+const ollamaConnection = q('#ollama-connect');
+const ollamaModel = q('#ollama-model');
+
+ollamaConnection.onclick = async () => {
+  const status = q('#ollama-status');
+  ollamaConnection.disabled = true;
+  ollamaModel.disabled = true;
+  status.textContent = 'Connexion à Ollama…';
+  try {
+    const selected = ollamaModel.value;
+    const {models} = await conservationPost('/api/ollama-models', {});
+    ollamaModel.replaceChildren(new Option('Choisir un modèle', ''),
+      ...models.map(model => new Option(model, model)));
+    ollamaModel.value = models.includes(selected) ? selected : models.length === 1 ? models[0] : '';
+    ollamaModel.disabled = !models.length;
+    status.textContent = models.length ? 'Ollama est accessible.' : 'Aucun modèle local installé.';
+  } catch (error) {
+    ollamaModel.value = '';
+    status.textContent = error.message;
+  } finally {
+    ollamaConnection.disabled = false;
+  }
+};
+
+const aiToggle = q('#note-ai-toggle');
+const aiToolbar = q('#note-ai-tools');
+const aiButtons = [...aiToolbar.querySelectorAll('[data-note-ai]')];
+
+function showAiTools(open) {
+  aiToolbar.hidden = !open;
+  aiToggle.setAttribute('aria-expanded', String(open));
+}
+
+aiToggle.onclick = () => showAiTools(aiToolbar.hidden);
+aiToggle.closest('.note-editor').addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || aiToolbar.hidden) return;
+  event.stopPropagation();
+  showAiTools(false);
+  aiToggle.focus();
+});
+
+for (const button of aiButtons) {
+  button.onclick = () => runNoteAi(button);
+}
+
+let aiOriginal = null;
+
+function setAiOriginal(note) {
+  aiOriginal = note || null;
+  const button = q('#note-ai-original');
+  button.hidden = !aiOriginal || (
+    aiOriginal.text === originalNote.text && aiOriginal.body_format === originalNote.body_format
+  );
+  const exact = aiOriginal?.before_replacement === true;
+  button.textContent = exact ? 'Rétablir le texte avant l’IA' : 'Récupérer la copie IA archivée';
+  button.dataset.tooltip = exact
+    ? 'Récupérer le brouillon qui précédait la dernière carte appliquée.'
+    : 'Récupérer le texte conservé par un aperçu précédent.';
+}
+
+function replaceAiDraft(note, original) {
+  setNoteEditor(note.text, note.body_format);
+  setAiOriginal(original);
+  q('#text').focus();
+}
+
+q('#note-ai-original').onclick = () => {
+  if (aiOriginal) replaceAiDraft(aiOriginal, aiOriginal);
+};
+q('#ollama-close').onclick = () => q('#ollama-result').close();
+
+async function runNoteAi(button) {
+  const status = q('#ollama-summary-status');
+  const result = q('#ollama-result');
+  const editor = q('#text');
+  const source = readNoteEditor();
+  if (!source) return;
+  const sourceHtml = editor.innerHTML;
+  const text = editor.innerText.trim();
+  const current = () => q('#text') === editor && !q('#form').hidden;
+  if (!ollamaModel.value || ollamaModel.disabled) {
+    status.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    return;
+  }
+  if (!text) {
+    status.textContent = 'Saisissez une note.';
+    return;
+  }
+  aiToggle.focus();
+  for (const tool of aiButtons) tool.disabled = true;
+  status.textContent = 'Génération en cours…';
+  try {
+    const request = await fetch('/api/ollama-note', {
+      method: 'POST',
+      headers: {'X-Biome-Token': token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({model: ollamaModel.value, text, action: button.dataset.noteAi}),
+    });
+    if (request.status === 404) {
+      throw new Error('Cette instance de BIOME ne reconnaît pas les outils IA. Ouvrez le nouvel aperçu.');
+    }
+    const job = await request.json();
+    if (!request.ok) throw new Error(job.error || 'Impossible de lancer la génération.');
+    while (current()) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
+        {headers: {'X-Biome-Token': token}});
+      if (!response.ok) throw new Error('Proposition indisponible.');
+      const state = await response.json();
+      if (state.state === 'running') continue;
+      if (state.state === 'error') throw new Error(state.error);
+      if (current() && !q('#project-workspace').hidden && !q('#panel-notebook').hidden) {
+        status.textContent = '';
+        q('#ollama-result-title').textContent = button.textContent;
+        const cards = q('#ollama-cards');
+        cards.replaceChildren();
+        for (const proposal of state.cards) {
+          const card = document.createElement('button');
+          card.type = 'button';
+          const title = document.createElement('strong');
+          title.textContent = proposal.label;
+          const content = document.createElement('span');
+          content.textContent = proposal.text;
+          card.append(title, content);
+          card.onclick = () => {
+            result.close();
+            if (!current() || editor.innerHTML !== sourceHtml) {
+              status.textContent = 'Le brouillon a changé. Relancez la génération.';
+              return;
+            }
+            replaceAiDraft({text: proposal.text, body_format: 'plain'}, {...source, before_replacement: true});
+          };
+          cards.append(card);
+        }
+        result.showModal();
+      } else if (current()) {
+        status.textContent = '';
+      }
+      break;
+    }
+  } catch (error) {
+    if (current()) status.textContent = error.message;
+  } finally {
+    for (const tool of aiButtons) tool.disabled = false;
+  }
+}
+
 let entryFileDraft = [];
 
 function setEntryFileDraft(paths) {
@@ -311,6 +457,10 @@ function noteError(message) {
 }
 
 function setNoteEditor(text, format = 'plain') {
+  showAiTools(false);
+  if (q('#ollama-result').open) q('#ollama-result').close();
+  setAiOriginal(null);
+  q('#ollama-summary-status').textContent = '';
   // Use a fresh editing host so an undo from another note cannot restore its text here.
   const editor = noteEditor.cloneNode(false);
   noteEditor.replaceWith(editor);
@@ -778,6 +928,7 @@ q('#pin-form').onsubmit = event => {
     tooltip.style.left=left+'px';tooltip.style.top=Math.max(10,top)+'px';
   }
   function showTooltip(button, delay) {
+    if (button.closest('#ollama-result')) { hideTooltip(); return; }
     if (activeButton===button && !tooltip.hidden) { clearTimeout(closeTimer); return; }
     hideTooltip(); activeButton=button;
     const text=description(button);

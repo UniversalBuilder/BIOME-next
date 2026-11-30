@@ -369,6 +369,18 @@ def add_entry(root, data):
         markup.close()
     if 'file_links' in data:
         item['file_links'] = entry_file_links(root,data['file_links'],item.get('file_links',[]))
+    source = data.get('ai_original')
+    if source is not None:
+        if (not isinstance(source,dict) or not isinstance(source.get('text'),str)
+                or not 0<len(source['text'])<=50000 or source.get('body_format') not in ('plain','markdown','rich')):
+            raise ValueError('Version originale invalide.')
+        if source['body_format']=='rich':
+            markup=NoteMarkup()
+            markup.feed(source['text'])
+            markup.close()
+        item['ai_original']={'text':source['text'],'body_format':source['body_format']}
+        if source.get('before_replacement') is True:
+            item['ai_original']['before_replacement']=True
     attached=[]
     uploads=data.get('attachments',[])
     if not isinstance(uploads,list) or len(uploads)>MAX_ENTRY_FILES: raise ValueError('Maximum 100 fichiers')

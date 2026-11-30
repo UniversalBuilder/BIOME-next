@@ -4,6 +4,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 import argparse, json, subprocess, uuid, threading
 from urllib.parse import urlparse, parse_qs
 import data_store as store
+import local_ai
 
 HERE = Path(__file__).resolve().parent
 
@@ -16,6 +17,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
     initial=root
     preferences_path=(Path(settings).parent if settings else token_path.parent)/'preferences.json'
     diagnostic_jobs={}
+    summary_job={}
     class Handler(BaseHTTPRequestHandler):
         def selected_project(self):
             key=parse_qs(urlparse(self.path).query).get('project',[''])[0]
@@ -69,6 +71,11 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                         with path.open('rb') as stream:
                             while chunk:=stream.read(65536):self.wfile.write(chunk)
                     else:self.send(200,json.dumps(preview(root,relative),ensure_ascii=False))
+                elif route=='/api/ollama-note':
+                    if self.headers.get('X-Biome-Token')!=token: return self.send(403,'{}')
+                    key=parse_qs(urlparse(self.path).query).get('id',[''])[0]
+                    if key!=summary_job.get('id'): return self.send(404,'{}')
+                    self.send(200,json.dumps(summary_job,ensure_ascii=False))
                 elif route=='/api/preferences':
                     preferences=store.load(preferences_path) if preferences_path.exists() else {'theme':'pandora'}
                     self.send(200,json.dumps(preferences))
@@ -131,7 +138,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
             if route=='/api/shutdown' and desktop:
                 if self.headers.get('X-Biome-Token')!=token: return self.send(403,'{}')
                 self.send(200,'{}');threading.Thread(target=httpd.shutdown,daemon=True).start();return
-            if route not in ['/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
+            if route not in ['/api/ollama-models','/api/ollama-note','/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
             if self.headers.get('X-Biome-Token')!=token:
                 return self.send(403,json.dumps({'error':'Cette page utilise une ancienne session. Copiez votre note, puis rechargez la page.'}))
             try:
@@ -143,6 +150,27 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                 limit = 140_000_000 if route in ['/api/entries','/api/projects'] else 70_000_000 if route in ['/api/import-preview','/api/request-preview'] else 35_000_000
                 if size<1 or size>limit: raise ValueError('Requête trop grande ou vide')
                 data=json.loads(self.rfile.read(size))
+                if route=='/api/ollama-models':
+                    return self.send(200,json.dumps({'models':local_ai.models()}))
+                if route=='/api/ollama-note':
+                    if summary_job.get('state')=='running':
+                        raise ValueError('Une génération est déjà en cours.')
+                    model,text=data.get('model'),data.get('text')
+                    if not isinstance(model,str) or not isinstance(text,str) or not 0<len(text.strip())<=50000:
+                        raise ValueError('Sélectionnez un modèle et saisissez une note de 1 à 50 000 caractères.')
+                    action=data.get('action')
+                    if not isinstance(action,str) or action not in local_ai.NOTE_ACTIONS:
+                        raise ValueError('Action IA inconnue.')
+                    identifier=uuid.uuid4().hex
+                    summary_job.clear()
+                    summary_job.update(id=identifier,state='running')
+                    def generate():
+                        try:
+                            summary_job.update(state='done',cards=local_ai.transform_note(model,action,text))
+                        except Exception as error:
+                            summary_job.update(state='error',error=str(error))
+                    threading.Thread(target=generate,daemon=True).start()
+                    return self.send(202,json.dumps({'id':identifier}))
                 if route=='/api/preferences':
                     theme=data.get('theme')
                     if theme not in ('pandora','graphite'): raise ValueError('Thème inconnu')
