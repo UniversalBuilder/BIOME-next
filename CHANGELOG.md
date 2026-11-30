@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-alpha.17 - 2026-11-30
+
+- Translate notebook entries in batches with Ollama and retain the original notes.
+- Select the delivery language for the README and included notebook translations.
+- Add a horizontal project timeline with cached summaries and links to source entries.
+- Clarify the hierarchy of the notebook, note editor and framing form.
+
 ## 3.0.0-alpha.16 - 2026-11-30
 
 - Add local Ollama model discovery and notebook tools for summaries, rewrites and French or English translations.

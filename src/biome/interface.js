@@ -52,6 +52,218 @@ q('#open-settings').onclick = async () => {
 
 const ollamaConnection = q('#ollama-connect');
 const ollamaModel = q('#ollama-model');
+const timelineButton = q('#timeline-generate');
+const timelineStatus = q('#timeline-status');
+const enabledTimelines = new Set();
+const timelineAttempts = new Map();
+let timelineView = 0;
+let timelineBusy = false;
+
+function showNotebookView(view) {
+  const timeline = view === 'timeline';
+  q('#project-timeline').hidden = !timeline;
+  q('#notebook-entries-view').hidden = timeline;
+  q('#show-notebook-entries').setAttribute('aria-pressed', String(!timeline));
+  q('#show-notebook-timeline').setAttribute('aria-pressed', String(timeline));
+}
+
+q('#show-notebook-entries').onclick = () => showNotebookView('entries');
+q('#show-notebook-timeline').onclick = () => showNotebookView('timeline');
+
+function resetTimeline() {
+  timelineView++;
+  showNotebookView('entries');
+  timelineButton.disabled = true;
+  timelineStatus.textContent = '';
+  q('#timeline-stations').replaceChildren();
+}
+
+function renderTimeline() {
+  const stations = q('#timeline-stations');
+  stations.replaceChildren();
+  for (const entry of [...data.entries].reverse()) {
+    const station = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.tooltip = 'Ouvrir cette entrée dans le cahier.';
+    const date = document.createElement('strong');
+    const [day, clock] = entry.date_source.split(' ');
+    date.textContent = day;
+    const time = document.createElement('span');
+    time.className = 'timeline-time';
+    time.textContent = clock?.slice(0, 5) || '';
+    date.append(time);
+    const kind = document.createElement('small');
+    kind.textContent = types[entry.type] || entry.type;
+    const summary = document.createElement('span');
+    summary.className = 'timeline-summary';
+    const preview = document.createElement('div');
+    renderNoteBody(preview, editableBody(entry, entry.text, true), entry.body_format);
+    const excerpt = noteDisplayText(preview).trim().replace(/\s+/g, ' ');
+    summary.textContent = entry.timeline_summary || (excerpt.length > 140 ? excerpt.slice(0, 137) + '…' : excerpt);
+    if (!entry.timeline_summary) kind.textContent += ' · Extrait';
+    button.onclick = () => {
+      showNotebookView('entries');
+      q('#clear-search').click();
+      const note = document.getElementById('item-' + entry.id);
+      if (!note) return;
+      const detail = note.querySelector('details');
+      if (detail) detail.open = true;
+      note.tabIndex = -1;
+      note.focus({preventScroll: true});
+      note.scrollIntoView({block: 'center'});
+    };
+    button.append(date, kind, summary);
+    station.append(button);
+    stations.append(station);
+  }
+  const missing = data.entries.filter(entry => !entry.timeline_summary);
+  const id = data.project.id;
+  timelineButton.disabled = timelineBusy || !missing.length;
+  timelineButton.textContent = enabledTimelines.has(id) ? 'Actualiser les résumés' : 'Activer les résumés IA';
+  if (!data.entries.length) timelineStatus.textContent = 'Les entrées du cahier apparaîtront ici.';
+  const revision = JSON.stringify(missing.map(entry => entry.revision));
+  if (enabledTimelines.has(id) && missing.length && !timelineBusy && ollamaModel.value
+      && timelineAttempts.get(id) !== revision) {
+    generateTimeline(id, revision);
+  }
+}
+
+timelineButton.onclick = () => {
+  if (!ollamaModel.value || ollamaModel.disabled) {
+    timelineStatus.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    return;
+  }
+  const id = data.project.id;
+  enabledTimelines.add(id);
+  timelineAttempts.delete(id);
+  renderTimeline();
+};
+
+async function generateTimeline(id, revision) {
+  const view = timelineView;
+  timelineAttempts.set(id, revision);
+  timelineBusy = true;
+  timelineButton.disabled = true;
+  timelineStatus.textContent = 'Préparation des résumés…';
+  try {
+    const job = await conservationPost(api('/api/summarize-timeline'), {model: ollamaModel.value});
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
+        {headers: {'X-Biome-Token': token}});
+      if (!response.ok) throw new Error('Progression indisponible. Réessayez.');
+      const state = await response.json();
+      if (state.state === 'running') {
+        if (view === timelineView) timelineStatus.textContent = `${state.completed} / ${state.total} entrées traitées…`;
+        continue;
+      }
+      if (view === timelineView) {
+        await load();
+        if (view === timelineView) timelineStatus.textContent = state.error || (
+          state.failed ? 'Certains résumés restent à générer.' : 'Résumés à jour.'
+        );
+      }
+      break;
+    }
+  } catch (error) {
+    if (view === timelineView) timelineStatus.textContent = error.message;
+  } finally {
+    timelineBusy = false;
+    if (data?.project_key === projectKey) {
+      timelineButton.disabled = data.entries.every(entry => entry.timeline_summary);
+    }
+  }
+}
+
+const projectLanguage = q('#project-language');
+const translationProgress = q('#translation-progress');
+let translationView = 0;
+let translationBusy = false;
+
+function resetProjectTranslation() {
+  translationView++;
+  translationProgress.textContent = '';
+  q('#project-translation').open = false;
+  q('#delivery-language').value = 'original';
+  projectLanguage.disabled = true;
+  q('#translate-project').disabled = true;
+}
+
+function renderProjectTranslation() {
+  projectLanguage.value = data.translation_language;
+  projectLanguage.disabled = translationBusy;
+  q('#translate-project').disabled = translationBusy;
+}
+
+function appendEntryTranslation(card, entry) {
+  const target = data.translation_language;
+  const text = entry.translations?.[target];
+  if (!text) return;
+  const details = document.createElement('details');
+  details.className = 'entry-translation';
+  const summary = document.createElement('summary');
+  summary.textContent = target === 'en' ? 'Traduction · English' : 'Traduction · Français';
+  const body = document.createElement('div');
+  renderNoteBody(body, text, 'plain');
+  details.append(summary, body);
+  card.append(details);
+}
+
+projectLanguage.onchange = async () => {
+  const view = translationView;
+  projectLanguage.disabled = true;
+  q('#translate-project').disabled = true;
+  try {
+    const result = await conservationPost(api('/api/project-language'), {language: projectLanguage.value});
+    if (view !== translationView) return;
+    data.translation_language = result.language;
+    translationProgress.textContent = '';
+    render(false);
+  } catch (error) {
+    if (view === translationView) translationProgress.textContent = error.message;
+  } finally {
+    if (view === translationView) renderProjectTranslation();
+  }
+};
+
+q('#translate-project').onclick = async () => {
+  if (!ollamaModel.value || ollamaModel.disabled) {
+    translationProgress.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    return;
+  }
+  const view = translationView;
+  translationBusy = true;
+  renderProjectTranslation();
+  translationProgress.textContent = 'Démarrage de la traduction…';
+  try {
+    const job = await conservationPost(api('/api/translate-project'), {model: ollamaModel.value});
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
+        {headers: {'X-Biome-Token': token}});
+      if (!response.ok) throw new Error('Progression indisponible. Vous pouvez relancer le lot.');
+      const state = await response.json();
+      if (state.state === 'running') {
+        if (view === translationView) translationProgress.textContent = `${state.completed} / ${state.total} notes traitées…`;
+        continue;
+      }
+      if (view === translationView) {
+        await load();
+        if (view === translationView) {
+          translationProgress.textContent = state.state === 'error' ? state.error
+            : `${state.total - state.failed} / ${state.total} notes disponibles dans la langue cible.`;
+        }
+      }
+      break;
+    }
+  } catch (error) {
+    if (view === translationView) translationProgress.textContent = error.message;
+  } finally {
+    translationBusy = false;
+    if (data?.project_key === projectKey) renderProjectTranslation();
+  }
+};
 
 ollamaConnection.onclick = async () => {
   const status = q('#ollama-status');
@@ -255,6 +467,7 @@ function entryFileCard(link, entries, showContext) {
       button.onclick = () => {
         q('#clear-search').click();
         showView('notebook');
+        showNotebookView('entries');
         const note = document.getElementById('item-' + entry.id);
         note.tabIndex = -1;
         note.focus();

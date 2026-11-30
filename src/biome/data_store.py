@@ -4,6 +4,7 @@ from project_accounting import AccountingConflict, accounting_state, recover_acc
 from mail_messages import MAX_MESSAGE_BYTES, MAX_IMAGE_BYTES, MAX_ENTRY_FILES, MAX_ENTRY_BYTES
 from pathlib import Path
 import csv, io, json, os, uuid, base64, hashlib, zipfile, html, re, unicodedata
+import project_translation as translations
 from urllib.parse import quote
 from email import policy
 from email.parser import BytesParser
@@ -51,6 +52,13 @@ def read_project(root):
     entries = load(root/'records/entries.json')
     for entry in entries:
         entry['revision']=entry_revision(root,entry)
+        entry['translations'] = {}
+        raw = safe_file(root, entry['file']).read_bytes()
+        entry['timeline_summary'] = translations.translation(root, entry, 'timeline', raw)
+        for target in translations.LANGUAGES:
+            translated = translations.translation(root, entry, target, raw)
+            if translated is not None:
+                entry['translations'][target] = translated
         entry['file_links']=[{**link,'location':str(entry_file_path(root,link))}
                              for link in entry.get('file_links',[])]
         text = safe_file(root, entry['file']).read_text(encoding='utf-8')
@@ -61,6 +69,7 @@ def read_project(root):
     if len({x['id'] for x in logs}) != len(logs): raise ValueError('Temps dupliqués')
     linked={file['id'] for entry in entries for file in entry.get('attachments',[])}
     return {'project': load(root/'biome.json'), 'entries': entries, 'logs': logs,
+            'translation_language': translations.language(root),
             'pinned_notes': pinned_notes(root),
             'unlinked_files':[file for file in load(root/'records/versions.json') if file['id'] not in linked],
             'datasets':[dict(item,resolved_location=str(dataset_path(root,item)) if item.get('storage')=='project' else item['location']) for item in load(root/'records/datasets.json')],
@@ -78,6 +87,9 @@ def delivery_title(root):
     return {'label':f"{title} — livraison v{version:02d} — {datetime.now().strftime('%Y-%m-%d')}",'version':version}
 
 def make_delivery(root,data):
+    target=data.get('language','original')
+    if target not in ('original', *translations.LANGUAGES):
+        raise ValueError('Langue de livraison invalide.')
     inventory={f['file']:f for f in delivery_files(root)}
     available=set(inventory)
     selected=data.get('files',[])
@@ -99,6 +111,16 @@ def make_delivery(root,data):
     if not selected and not requested: raise ValueError('Choisissez au moins un fichier ou des données externes')
     references=[dict(d,included=d['id'] in copies) for d in datasets if d['id'] in requested]
     sources=[(safe_file(root,f),f) for f in selected]
+    translated_notes={}
+    if target!='original':
+        for entry in load(root/'records/entries.json'):
+            if entry['file'] not in selected:
+                continue
+            raw=safe_file(root,entry['file']).read_bytes()
+            text=translations.translation(root,entry,target,raw)
+            if text is None:
+                raise ValueError('Une note sélectionnée attend sa traduction. Lancez le lot dans le cahier pour cette langue.')
+            translated_notes[entry['file']]=(hashlib.sha256(raw).hexdigest(),text)
     for i,d in enumerate(references):
         if not d['included']: continue
         if re.match(r'^https?://',d['location'],re.I): raise ValueError('Pour inclure un lien web, téléchargez ses fichiers puis sélectionnez leur emplacement local')
@@ -117,6 +139,8 @@ def make_delivery(root,data):
                     sources.append((source,prefix+path.name+'/'+source.relative_to(path).as_posix()))
     project=load(root/'biome.json');did='delivery-'+uuid.uuid4().hex
     title=delivery_title(root);stamp=datetime.now().astimezone().isoformat()
+    if target=='en':
+        title['label']=f"{project['title']} — delivery v{title['version']:02d} — {stamp[:10]}"
     slug=re.sub(r'[^a-zA-Z0-9]+','-',unicodedata.normalize('NFKD',project['title']).encode('ascii','ignore').decode()).strip('-')[:80] or 'projet'
     filename=f"{datetime.now().strftime('%Y-%m-%d')}_{slug}_livraison-v{title['version']:02d}.zip"
     item={'id':did,**title,'created_at':stamp,'file':'deliveries/'+filename,'files':selected,'references':references,'note':str(data.get('note','')).strip()[:4000], 'selection':presentation}
@@ -130,30 +154,33 @@ def make_delivery(root,data):
     from project_dates import date_metadata
     snapshot['dates']={key:value for key,value in date_metadata(root,project).items() if key in ['project_date','known_activity_date']}
     item['project_snapshot']=snapshot
+    if target!='original':
+        item['language']=target
+        item['translated_notes']=list(translated_notes)
     manifest=dict(item);manifest['checksums']={}
     esc=html.escape
-    page=['<!doctype html><html lang="fr"><meta charset="utf-8"><title>'+esc(title['label'])+'</title><style>body{font:16px/1.6 system-ui;max-width:1000px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:16px}li{margin:8px 0}@media print{a{color:inherit}}</style>', '<h1>'+esc(project['title'])+'</h1>','<p>'+esc(title['label'])+'</p>','<pre>'+esc(item['note'])+'</pre>','<h2>Fichiers inclus</h2><ul>']
+    page=['<!doctype html><html lang="'+('en' if target=='en' else 'fr')+'"><meta charset="utf-8"><title>'+esc(title['label'])+'</title><style>body{font:16px/1.6 system-ui;max-width:1000px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:16px}li{margin:8px 0}@media print{a{color:inherit}}</style>', '<h1>'+esc(project['title'])+'</h1>','<p>'+esc(title['label'])+'</p>','<pre>'+esc(item['note'])+'</pre>',('<h2>Included files</h2><ul>' if target == "en" else '<h2>Fichiers inclus</h2><ul>')]
     for source,name in sources:
         label=display.get(name,source.name)
         origin=inventory.get(name,{})
         context=' — '+origin.get('group_title','') if origin.get('group_title') else ''
         page.append('<li><a href="'+quote(name,safe='/')+'">'+esc(label)+'</a><small>'+esc(context)+' — '+esc(origin.get('name',source.name))+'</small></li>')
-    page+=['</ul><h2>Cadrage au moment de la livraison</h2>']
-    statuses={'Intake':'À cadrer','Active':'En cours','Review':'En validation','Completed':'Terminé','OnHold':'En pause'}
-    page.append('<p>Date du projet : '+esc(snapshot['dates']['project_date'] or 'Non renseignée')+'</p>')
-    page.append('<p>Statut : '+esc(statuses.get(snapshot['status'],snapshot['status']))+'</p>')
-    for key,label in [('objective','Objectif convenu'),('deliverable','Livrable convenu'),('next_step','Prochaine étape à cette date'),('validation','Validation / critères d’acceptation')]:
-        page+=['<h3>'+label+'</h3><pre>'+esc(snapshot['framing'].get(key) or 'Non renseigné')+'</pre>']
-    for key,label in [('software','Logiciels utilisés'),('modalities','Modalités d’imagerie'),('topics','Thématiques d’analyse')]:
-        page+=['<h3>'+label+'</h3><pre>'+esc(', '.join(snapshot['framing'].get(key,[])) or 'Non renseigné')+'</pre>']
+    page+=[('</ul><h2>Project scope at delivery</h2>' if target == "en" else '</ul><h2>Cadrage au moment de la livraison</h2>')]
+    statuses={'Intake':('To scope' if target == "en" else 'À cadrer'),'Active':('In progress' if target == "en" else 'En cours'),'Review':('In review' if target == "en" else 'En validation'),'Completed':('Completed' if target == "en" else 'Terminé'),'OnHold':('On hold' if target == "en" else 'En pause')}
+    page.append(('<p>Project date : ' if target == "en" else '<p>Date du projet : ')+esc(snapshot['dates']['project_date'] or ('Not specified' if target == "en" else 'Non renseignée'))+'</p>')
+    page.append(('<p>Status : ' if target == "en" else '<p>Statut : ')+esc(statuses.get(snapshot['status'],snapshot['status']))+'</p>')
+    for key,label in [('objective',('Agreed objective' if target == "en" else 'Objectif convenu')),('deliverable',('Agreed deliverable' if target == "en" else 'Livrable convenu')),('next_step',('Next step at delivery' if target == "en" else 'Prochaine étape à cette date')),('validation',('Validation / acceptance criteria' if target == "en" else 'Validation / critères d’acceptation'))]:
+        page+=['<h3>'+label+'</h3><pre>'+esc(snapshot['framing'].get(key) or ('Not specified' if target == "en" else 'Non renseigné'))+'</pre>']
+    for key,label in [('software',('Software used' if target == "en" else 'Logiciels utilisés')),('modalities',('Imaging modalities' if target == "en" else 'Modalités d’imagerie')),('topics',('Analysis topics' if target == "en" else 'Thématiques d’analyse'))]:
+        page+=['<h3>'+label+'</h3><pre>'+esc(', '.join(snapshot['framing'].get(key,[])) or ('Not specified' if target == "en" else 'Non renseigné'))+'</pre>']
     if history:
-        page.append('<h3>Évolution du cadrage</h3><ul>')
+        page.append(('<h3>Scope history</h3><ul>' if target == "en" else '<h3>Évolution du cadrage</h3><ul>'))
         for event in snapshot['history']:
             page.append('<li>'+esc(event['date'])+' — '+esc(statuses.get(event['status'],event['status']))+'<pre>'+esc(event['framing'].get('objective',''))+'\n'+esc(event['framing'].get('deliverable',''))+'</pre></li>')
         page.append('</ul>')
-    page+=['<h2>Données externes</h2>']
-    for d in references: page+=['<h3>'+esc(d['name'])+'</h3><p>'+('Contenu inclus dans donnees/.' if d['included'] else 'Emplacement uniquement ; accès institutionnel nécessaire.')+'</p><pre>'+esc(d['location'])+'</pre><p>'+esc(d.get('description',''))+'</p>']
-    page+=['<h2>Notes et documents Markdown</h2><p>Le contenu des fichiers Markdown sélectionnés est reproduit ci-dessous pour être lu sans logiciel supplémentaire.</p>']
+    page+=[('<h2>External data</h2>' if target == "en" else '<h2>Données externes</h2>')]
+    for d in references: page+=['<h3>'+esc(d['name'])+'</h3><p>'+(('Content included in donnees/.' if target == "en" else 'Contenu inclus dans donnees/.') if d['included'] else ('Location only. Institutional access required.' if target == "en" else 'Emplacement uniquement ; accès institutionnel nécessaire.'))+'</p><pre>'+esc(d['location'])+'</pre><p>'+esc(d.get('description',''))+'</p>']
+    page+=[('<h2>Notes and Markdown documents</h2><p>Selected notebook translations appear below when requested. Other documents are shown in their original language.</p>' if target == "en" else '<h2>Notes et documents Markdown</h2><p>Le contenu des fichiers Markdown sélectionnés est reproduit ci-dessous pour être lu sans logiciel supplémentaire.</p>')]
     try:
         with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
             for source,name in sources:
@@ -168,9 +195,15 @@ def make_delivery(root,data):
                 manifest['checksums'][name]=digest.hexdigest()
                 if source.suffix.lower()=='.md':
                     if before.st_size>10_000_000: raise ValueError('Document Markdown trop volumineux pour la synthèse : '+source.name)
-                    page+=['<h3>'+esc(display.get(name,source.name))+'</h3><pre>'+esc(source.read_text(encoding='utf-8-sig',errors='replace'))+'</pre>']
+                    if name in translated_notes:
+                        fingerprint,text=translated_notes[name]
+                        if digest.hexdigest()!=fingerprint:
+                            raise ValueError('Une note a changé depuis sa traduction.')
+                    else:
+                        text=source.read_text(encoding='utf-8-sig',errors='replace')
+                    page+=['<h3>'+esc(display.get(name,source.name))+'</h3><pre>'+esc(text)+'</pre>']
             archive.writestr('README.html','\n'.join(page)+ '</html>')
-            archive.writestr('README.md','# '+title['label']+'\n\nOuvrez README.html dans votre navigateur pour lire la synthèse et les notes.\n')
+            archive.writestr('README.md','# '+title['label']+'\n\n'+('Open README.html to read the summary and notes.' if target=='en' else 'Ouvrez README.html dans votre navigateur pour lire la synthèse et les notes.')+'\n')
             archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
         os.replace(temporary,destination)
         records=load(root/'records/deliveries.json') if (root/'records/deliveries.json').exists() else []

@@ -5,6 +5,7 @@ import argparse, json, subprocess, uuid, threading
 from urllib.parse import urlparse, parse_qs
 import data_store as store
 import local_ai
+import project_translation
 
 HERE = Path(__file__).resolve().parent
 
@@ -138,7 +139,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
             if route=='/api/shutdown' and desktop:
                 if self.headers.get('X-Biome-Token')!=token: return self.send(403,'{}')
                 self.send(200,'{}');threading.Thread(target=httpd.shutdown,daemon=True).start();return
-            if route not in ['/api/ollama-models','/api/ollama-note','/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
+            if route not in ['/api/project-language','/api/translate-project','/api/summarize-timeline','/api/ollama-models','/api/ollama-note','/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
             if self.headers.get('X-Biome-Token')!=token:
                 return self.send(403,json.dumps({'error':'Cette page utilise une ancienne session. Copiez votre note, puis rechargez la page.'}))
             try:
@@ -179,6 +180,26 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     store.write_json(preferences_path,preferences)
                     return self.send(200,json.dumps(preferences))
                 root=self.selected_project()
+                if route=='/api/project-language':
+                    if not (root/'biome.json').is_file(): raise ValueError('Ouvrez un projet.')
+                    project_translation.set_language(root,data.get('language'))
+                    return self.send(200,json.dumps({'language':data['language']}))
+                if route in ('/api/translate-project','/api/summarize-timeline'):
+                    if summary_job.get('state')=='running': raise ValueError('Une génération est déjà en cours.')
+                    entries=store.load(root/'records/entries.json')
+                    target='timeline' if route=='/api/summarize-timeline' else project_translation.language(root)
+                    model=data.get('model')
+                    identifier=uuid.uuid4().hex
+                    summary_job.clear()
+                    summary_job.update(id=identifier,state='running',completed=0,total=len(entries),failed=0)
+                    def translate_batch():
+                        try:
+                            project_translation.translate_notebook(root,entries,target,model,summary_job)
+                            summary_job['state']='done'
+                        except Exception as error:
+                            summary_job.update(state='error',error=str(error))
+                    threading.Thread(target=translate_batch,daemon=True).start()
+                    return self.send(202,json.dumps({'id':identifier}))
                 if route in ['/api/catalogue-create','/api/catalogue-open','/api/demo-install']:
                     from catalogues import create_catalogue,open_catalogue,remember_catalogue
                     if route!='/api/catalogue-open' and Path(str(data.get('destination',''))).resolve().is_relative_to(initial.parent.resolve()):

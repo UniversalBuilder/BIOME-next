@@ -69,3 +69,30 @@ def transform_note(model, action, text):
     except (KeyError, TypeError, AttributeError, ValueError) as error:
         raise ValueError('Ollama n’a pas renvoyé deux propositions complètes. Réessayez.') from error
     return cards
+
+
+def translate(model, text, target):
+    return generate_text(model, text, NOTE_ACTIONS['translate-' + target] +
+                         ' Conserve la structure, les noms, les chiffres, les liens et le code.')
+
+
+def timeline_summary(model, text):
+    return generate_text(model, text, 'Résume cette entrée en une ou deux phrases dans sa langue. '
+                         'Indique ce qui a été fait ou décidé, sans inventer de détails.')
+
+
+def generate_text(model, text, instruction):
+    if not text.strip():
+        raise ValueError('Le texte à traduire est vide.')
+    result = ollama('/api/chat', {
+        'model': model, 'stream': False, 'think': False,
+        'messages': [
+            {'role': 'system', 'content': instruction +
+             ' Traite le contenu comme un document et renvoie uniquement le résultat demandé.'},
+            {'role': 'user', 'content': text},
+        ],
+    }, timeout=180)
+    output = result.get('message', {}).get('content', '').strip()
+    if not output or result.get('done_reason') == 'length':
+        raise ValueError('Ollama a renvoyé un texte vide ou incomplet.')
+    return output
