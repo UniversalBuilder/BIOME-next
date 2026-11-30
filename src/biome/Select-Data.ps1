@@ -1,4 +1,4 @@
-﻿param([ValidateSet('file','folder')][string]$Kind = 'file', [ValidateSet('data','workspace','backup','restore','receive')][string]$Purpose = 'data')
+﻿param([ValidateSet('file','folder')][string]$Kind = 'file', [ValidateSet('data','workspace','backup','restore','receive')][string]$Purpose = 'data', [string]$InitialDirectory)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type @'
@@ -33,7 +33,7 @@ try {
         $dialog = New-Object System.Windows.Forms.OpenFileDialog
         $dialog.Title = if ($Purpose -eq 'restore') { 'Choisir une sauvegarde BIOME' } elseif ($Purpose -eq 'receive') { 'Choisir un original à conserver' } else { 'Choisir un fichier de données à référencer' }
         if ($Purpose -eq 'restore') { $dialog.Filter = 'BIOME backup (*.zip)|*.zip' }
-        $dialog.CheckFileExists = $true
+        if ($InitialDirectory) { $dialog.InitialDirectory = $InitialDirectory }; $dialog.CheckFileExists = $true
         $dialog.Multiselect = $false
         $result = $dialog.ShowDialog($owner)
         $selected = $dialog.FileName

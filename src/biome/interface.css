@@ -164,6 +164,16 @@ button.danger{color:#ffb5c8;background:#e6517510;border-color:#ef719044}
 .entry-duration .row { gap: 8px; }
 .entry-duration .row label { flex: 0 1 auto; margin: 0; }
 .entry-duration input { display: block; width: 74px; margin: 4px 0 0; }
+html[data-theme=graphite], html[data-theme=graphite] body { background: #14171c; }
+[data-theme=graphite] body > header { background: #1c2028; border-color: #383e49; }
+[data-theme=graphite] :is(.surface, form, .content-group, .files-group, .guide-card, .notebook .entry, .overview-metrics article) {
+  background: #222630;
+  border-color: #424956;
+}
+[data-theme=graphite] :is(input, select, textarea, .note-editor) { background: #191d25; }
+#settings-view .surface { max-width: 760px; }
+#settings-theme { min-width: 160px; }
+
 .note-editor { margin: 7px 0 14px; border: 1px solid #819bd355; border-radius: 10px; background: #10192e; }
 .note-editor:focus-within { border-color: #6dd8f58c; }
 .note-toolbar {

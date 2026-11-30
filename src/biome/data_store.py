@@ -51,6 +51,8 @@ def read_project(root):
     entries = load(root/'records/entries.json')
     for entry in entries:
         entry['revision']=entry_revision(root,entry)
+        entry['file_links']=[{**link,'location':str(entry_file_path(root,link))}
+                             for link in entry.get('file_links',[])]
         text = safe_file(root, entry['file']).read_text(encoding='utf-8')
         entry['text'] = text.split('---', 2)[-1].strip() if text.startswith('---\n') else text
     entries.sort(key=lambda e: datetime.strptime(e['date_source'], '%d/%m/%Y %H:%M:%S'), reverse=True)
@@ -295,6 +297,35 @@ class NoteMarkup(HTMLParser):
             raise ValueError('Mise en forme de note invalide')
 
 
+def entry_file_path(root, link):
+    if link['relative']:
+        return safe_file(root, link['path'])
+    path = Path(link['path'])
+    if not path.is_absolute():
+        raise ValueError('Chemin de fichier invalide')
+    return path
+
+
+def entry_file_links(root, paths, previous):
+    if not isinstance(paths,list) or len(paths)>100:
+        raise ValueError('Maximum 100 références par entrée')
+    links = {}
+    for value in paths:
+        if not isinstance(value,str) or len(value)>4000 or not Path(value).is_absolute():
+            raise ValueError('Choisissez un fichier existant')
+        retained = next((link for link in previous if str(entry_file_path(root,link))==value),None)
+        if retained:
+            links[value]=retained
+            continue
+        path = Path(value).resolve()
+        if not path.is_file():
+            raise ValueError('Fichier inaccessible : '+path.name)
+        relative = path.is_relative_to(root.resolve())
+        links[str(path)]={'path':path.relative_to(root.resolve()).as_posix() if relative else str(path),
+                          'relative':relative}
+    return list(links.values())
+
+
 def add_entry(root, data):
     load(root/'biome.json')
     text = data.get('text', '').strip()
@@ -336,6 +367,8 @@ def add_entry(root, data):
         markup = NoteMarkup()
         markup.feed(text)
         markup.close()
+    if 'file_links' in data:
+        item['file_links'] = entry_file_links(root,data['file_links'],item.get('file_links',[]))
     attached=[]
     uploads=data.get('attachments',[])
     if not isinstance(uploads,list) or len(uploads)>MAX_ENTRY_FILES: raise ValueError('Maximum 100 fichiers')

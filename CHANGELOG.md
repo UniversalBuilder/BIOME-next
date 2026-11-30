@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-alpha.15 - 2026-11-30
+
+- Reference existing files from notebook entries and find their source entries in Files.
+- Add Settings with persistent Pandora and Graphite themes, interface language information and About.
+
 ## 3.0.0-alpha.14 — 2026-11-10
 
 - Edit notebook notes directly with a single formatting toolbar, including bold, italic, inline code, lists, undo and redo.

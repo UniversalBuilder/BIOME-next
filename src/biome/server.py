@@ -14,6 +14,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
     if not token_path.exists(): store.atomic(token_path,uuid.uuid4().hex)
     token=token_path.read_text(encoding='utf-8').strip()
     initial=root
+    preferences_path=(Path(settings).parent if settings else token_path.parent)/'preferences.json'
     diagnostic_jobs={}
     class Handler(BaseHTTPRequestHandler):
         def selected_project(self):
@@ -68,6 +69,9 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                         with path.open('rb') as stream:
                             while chunk:=stream.read(65536):self.wfile.write(chunk)
                     else:self.send(200,json.dumps(preview(root,relative),ensure_ascii=False))
+                elif route=='/api/preferences':
+                    preferences=store.load(preferences_path) if preferences_path.exists() else {'theme':'pandora'}
+                    self.send(200,json.dumps(preferences))
                 elif route=='/api/about':
                     from app_version import VERSION,CHANNEL
                     self.send(200,json.dumps({'name':'BIOME','version':VERSION,'channel':CHANNEL,'project_format':'1.1','catalogue_format':1,'ui_language':'fr','publication_ready':False}))
@@ -127,7 +131,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
             if route=='/api/shutdown' and desktop:
                 if self.headers.get('X-Biome-Token')!=token: return self.send(403,'{}')
                 self.send(200,'{}');threading.Thread(target=httpd.shutdown,daemon=True).start();return
-            if route not in ['/api/accounting','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
+            if route not in ['/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
             if self.headers.get('X-Biome-Token')!=token:
                 return self.send(403,json.dumps({'error':'Cette page utilise une ancienne session. Copiez votre note, puis rechargez la page.'}))
             try:
@@ -135,11 +139,18 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     if window_manager is None:raise ValueError('Cette session a été lancée sans fenêtre d’application.')
                     window_manager.open()
                     return self.send(200,json.dumps({'opened':True}))
-                root=self.selected_project()
                 size=int(self.headers.get('Content-Length','0'))
                 limit = 140_000_000 if route in ['/api/entries','/api/projects'] else 70_000_000 if route in ['/api/import-preview','/api/request-preview'] else 35_000_000
                 if size<1 or size>limit: raise ValueError('Requête trop grande ou vide')
                 data=json.loads(self.rfile.read(size))
+                if route=='/api/preferences':
+                    theme=data.get('theme')
+                    if theme not in ('pandora','graphite'): raise ValueError('Thème inconnu')
+                    preferences=store.load(preferences_path) if preferences_path.exists() else {}
+                    preferences['theme']=theme
+                    store.write_json(preferences_path,preferences)
+                    return self.send(200,json.dumps(preferences))
+                root=self.selected_project()
                 if route in ['/api/catalogue-create','/api/catalogue-open','/api/demo-install']:
                     from catalogues import create_catalogue,open_catalogue,remember_catalogue
                     if route!='/api/catalogue-open' and Path(str(data.get('destination',''))).resolve().is_relative_to(initial.parent.resolve()):
@@ -236,6 +247,14 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     path=project_data_path(root,data.get('id'))
                     subprocess.Popen(['explorer.exe',str(path)])
                     return self.send(200,json.dumps({'opened':True}))
+                if route=='/api/open-entry-file':
+                    entry=next((item for item in store.load(root/'records/entries.json') if item['id']==data.get('id')),None)
+                    link=next((link for link in (entry or {}).get('file_links',[]) if link['path']==data.get('path')),None)
+                    if link is None: raise ValueError('Référence introuvable')
+                    path=store.entry_file_path(root,link)
+                    if not path.is_file(): raise ValueError('Fichier inaccessible : '+path.name)
+                    subprocess.Popen(['explorer.exe','/select,'+str(path)])
+                    return self.send(200,json.dumps({'opened':True}))
                 if route=='/api/open-dataset':
                     from data_receipts import dataset_path
                     item=next((item for item in store.load(root/'records/datasets.json') if item['id']==data.get('id')),None)
@@ -250,7 +269,12 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     kind=data.get('kind')
                     if kind not in ['file','folder']: raise ValueError('Sélection invalide')
                     purpose=data.get('purpose') if data.get('purpose') in ['workspace','backup','restore','receive'] else 'data'
-                    result=subprocess.run(['powershell.exe','-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',str(HERE/'Select-Data.ps1'),'-Kind',kind,'-Purpose',purpose],capture_output=True,encoding='utf-8-sig',creationflags=0x08000000)
+                    picker_args=[]
+                    if kind=='file' and data.get('purpose')=='entry-file':
+                        from data_folders import folder_info
+                        structured=folder_info(root)['structured']
+                        picker_args=['-InitialDirectory',structured['data_folder_root'] if structured else str(root)]
+                    result=subprocess.run(['powershell.exe','-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',str(HERE/'Select-Data.ps1'),'-Kind',kind,'-Purpose',purpose,*picker_args],capture_output=True,encoding='utf-8-sig',creationflags=0x08000000)
                     if result.returncode!=0: raise ValueError('Le sélecteur Windows n’a pas pu être ouvert')
                     return self.send(200,result.stdout.strip())
                 item=store.make_delivery(root,data) if route=='/api/deliveries' else store.add_dataset(root,data) if route=='/api/datasets' else store.add_entry(root,data)

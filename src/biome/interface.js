@@ -1,3 +1,136 @@
+const themePicker = q('#settings-theme');
+
+function applyTheme(theme) {
+  const selected = theme === 'graphite' ? 'graphite' : 'pandora';
+  document.documentElement.dataset.theme = selected;
+  themePicker.value = selected;
+}
+
+async function settingsGet(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error('Informations indisponibles.');
+  return response.json();
+}
+
+function settingsFeedback(message) {
+  const feedback = q('#settings-feedback');
+  feedback.textContent = message;
+  feedback.hidden = !message;
+}
+
+settingsGet('/api/preferences').then(preferences => {
+  applyTheme(preferences.theme);
+  themePicker.disabled = false;
+}).catch(() => settingsFeedback('Impossible de lire la préférence de thème. Rechargez BIOME pour réessayer.'));
+
+themePicker.onchange = async () => {
+  themePicker.disabled = true;
+  settingsFeedback('');
+  try {
+    const preferences = await conservationPost('/api/preferences', {theme: themePicker.value});
+    applyTheme(preferences.theme);
+    settingsFeedback('Thème enregistré.');
+  } catch (error) {
+    applyTheme(document.documentElement.dataset.theme);
+    settingsFeedback(error.message);
+  } finally {
+    themePicker.disabled = false;
+  }
+};
+
+q('#open-settings').onclick = async () => {
+  showSpace('#settings-view');
+  const about = q('#settings-about');
+  about.textContent = 'Chargement…';
+  try {
+    const info = await settingsGet('/api/about');
+    about.textContent = `${info.name} ${info.version} · Format de projet ${info.project_format} · Format de catalogue ${info.catalogue_format}`;
+  } catch (error) {
+    about.textContent = error.message;
+  }
+};
+
+let entryFileDraft = [];
+
+function setEntryFileDraft(paths) {
+  entryFileDraft = paths;
+  const box = q('#entry-file-draft');
+  q('#entry-file-error').textContent = '';
+  box.replaceChildren();
+  for (const path of paths) {
+    const row = document.createElement('p');
+    row.className = 'selected-path row';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Retirer le lien';
+    remove.onclick = () => setEntryFileDraft(entryFileDraft.filter(item => item !== path));
+    row.append(path, remove);
+    box.append(row);
+  }
+}
+
+q('#link-entry-file').onclick = async () => {
+  const draft = entryFileDraft;
+  try {
+    const result = await conservationPost(api('/api/select-data'), {kind: 'file', purpose: 'entry-file'});
+    if (draft === entryFileDraft && result.location) setEntryFileDraft([...new Set([...draft, result.location])]);
+  } catch (error) {
+    if (draft === entryFileDraft) q('#entry-file-error').textContent = error.message;
+  }
+};
+
+function entryFileCard(link, entries, showContext) {
+  const card = document.createElement('div');
+  card.className = 'file-card';
+  const name = document.createElement('strong');
+  name.textContent = link.location.split(/[\\/]/).pop();
+  const path = document.createElement('small');
+  path.className = 'muted';
+  path.textContent = link.location;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.textContent = 'Afficher dans l’Explorateur';
+  const error = document.createElement('small');
+  error.setAttribute('role', 'status');
+  open.onclick = async () => {
+    error.textContent = '';
+    try {
+      await conservationPost(api('/api/open-entry-file'), {id: entries[0].id, path: link.path});
+    } catch (failure) {
+      error.textContent = failure.message;
+    }
+  };
+  card.append(name, path, open, error);
+  if (showContext) {
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = (types[entry.type] || entry.type) + ' · ' + entry.date_source;
+      button.onclick = () => {
+        q('#clear-search').click();
+        showView('notebook');
+        const note = document.getElementById('item-' + entry.id);
+        note.tabIndex = -1;
+        note.focus();
+        note.scrollIntoView({block: 'center'});
+      };
+      card.append(button);
+    }
+  }
+  return card;
+}
+
+function renderLinkedEntryFiles(box) {
+  const files = new Map();
+  for (const entry of data.entries) {
+    for (const link of entry.file_links || []) {
+      if (!files.has(link.location)) files.set(link.location, {link, entries: []});
+      files.get(link.location).entries.push(entry);
+    }
+  }
+  for (const {link, entries} of files.values()) box.append(entryFileCard(link, entries, true));
+}
+
 function tagKey(label) {
   return label.normalize('NFC').toLocaleLowerCase('fr');
 }
@@ -449,6 +582,7 @@ q('#pin-form').onsubmit = event => {
     'open-directory': 'Gérer les contacts, les groupes et les catégories proposés dans les projets.',
     'open-report': 'Consulter les heures et les projets sur une période, puis exporter le bilan.',
     'open-maintenance': 'Ouvrir ou créer un catalogue, sauvegarder, restaurer et vérifier les accès.',
+    'open-settings': 'Changer le thème et consulter la version de BIOME.',
     'context-help': 'Afficher les repères et les actions propres à cet écran.',
     'new-project': 'Ouvrir le formulaire de création : titre, contact et demande initiale.',
     'request-import-preview': 'Lire les champs explicitement nommés dans le message et préremplir les champs vides. À vérifier avant création.',
@@ -563,7 +697,16 @@ q('#pin-form').onsubmit = event => {
   const trigger = document.querySelector('#context-help');
   const tooltip = document.querySelector('#action-tooltip');
   const visible = selector => { const element = document.querySelector(selector); return element && element.getClientRects().length > 0; };
+  screens.settings = {
+    title: 'Personnaliser BIOME',
+    intro: 'Les paramètres s’appliquent à cette installation.',
+    actions: [['Thème', 'Choisissez Pandora ou Graphite. Le choix est enregistré automatiquement.'],
+      ['À propos', 'Consultez la version installée et les notes de publication.']],
+    note: 'La langue de l’interface est actuellement le français.',
+  };
+
   function currentHelp() {
+    if (document.body.dataset.space === 'settings') return 'settings';
     if (visible('#new-project-form')) return screens.create;
     if (visible('#project-workspace')) {
       if(visible('#manual-time-form') || visible('#project-accounting[open] #report-scope-form')) return screens.accounting;
