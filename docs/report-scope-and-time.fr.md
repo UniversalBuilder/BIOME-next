@@ -2,7 +2,7 @@
 
 ## Dans chaque projet : Temps & bilan
 
-Le bouton **Temps & bilan**, près du temps total, ouvre le volet du projet. La coche **Exclure ce projet de tous les bilans** s’applique après **Enregistrer le périmètre**. Un motif est facultatif. Elle retire le projet de tous les indicateurs et exports statistiques, pour toutes les périodes. Le cahier, les données et les durées restent conservés ; décochez et enregistrez pour le réintégrer.
+Le bouton **Temps & bilan**, près du temps total, ouvre le volet du projet. La coche **Exclure ce projet de tous les bilans** s’applique après **Enregistrer ce choix**. Un motif est facultatif. Elle retire le projet de tous les indicateurs et exports statistiques, pour toutes les périodes. Le cahier, les données et les durées restent conservés ; décochez et enregistrez pour le réintégrer.
 
 Cette exclusion convient par exemple au développement interne de BIOME, à un projet atypique ou à un historique trop incomplet pour la population étudiée. Elle relève d’un choix explicite ; un temps important n’est pas supprimé automatiquement.
 
