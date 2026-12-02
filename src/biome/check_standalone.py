@@ -95,7 +95,7 @@ def run(executable,msg=None):
             assert report['projects_with_time']==1
             assert report['breakdowns']['group']['excluded']==1
             assert report['breakdowns']['group']['items']==[]
-            assert "['group','Groupe / laboratoire'],['contact','Contact']" in page
+            assert """['group',biomeText("Groupe / laboratoire")],['contact',biomeText("Contact")]""" in page
             assert 'report-missing-projects' in page
             with urllib.request.urlopen(url+'api/activity-export?year=2026',timeout=30) as response:packed=response.read()
             with zipfile.ZipFile(io.BytesIO(packed)) as archive:
