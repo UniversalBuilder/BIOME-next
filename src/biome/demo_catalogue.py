@@ -50,7 +50,11 @@ def install_demo(parent):
               'email':contact.split()[0].lower()+'@example.org','request':request,
               'originals_location':str(originals)})
         root=store.project_catalog(anchor)[item['key']];created.append(root)
-        metadata=store.load(root/'biome.json');metadata['demo']=True;store.write_json(root/'biome.json',metadata)
+        metadata=store.load(root/'biome.json')
+        metadata['demo']=True
+        if index==0:
+            metadata['guided_demo']=True
+        store.write_json(root/'biome.json',metadata)
         store.update_framing(root,{'status':'Review' if index==1 else 'Completed','objective':request,
               'deliverable':['Advice and an illustration','Macro v2 and instructions','Synthetic mask and measurements'][index],
               'next_step':'Explore this fictional example, then create your own catalogue.',

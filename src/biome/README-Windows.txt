@@ -1,4 +1,4 @@
-BIOME 3.0.0-alpha.18 — Windows portable — préversion de validation
+BIOME 3.0.0-alpha.19 — Windows portable — préversion de validation
 
 Extraire tout le dossier BIOME, puis ouvrir BIOME.exe.
 Conserver le sous-dossier _internal à côté de BIOME.exe.
@@ -14,7 +14,7 @@ Les images originales sont conservées dans un dossier de données séparé, sur
 La sauvegarde du catalogue ne remplace pas celle des données externes.
 
 Les réglages et le journal technique sont dans %LOCALAPPDATA%\BIOME, hors du programme.
-Pour arrêter : fermez la dernière fenêtre BIOME avec sa croix, ou utilisez Quitter BIOME.
+Pour arrêter : fermez la dernière fenêtre BIOME avec sa croix. Le serveur local s’arrête automatiquement.
 Un deuxième lancement ouvre l’instance existante.
 
 Mise à jour : arrêter BIOME, extraire cette version dans un nouveau dossier de programme, puis rouvrir votre catalogue existant.

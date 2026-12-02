@@ -1,6 +1,6 @@
 # BIOME-next — guide illustré
 
-Version 3.0.0-alpha.18 · Windows · 2 décembre 2026
+Version 3.0.0-alpha.19 · Windows · 2 décembre 2026
 
 BIOME-next poursuit le développement de [BIOME 2.x](https://github.com/UniversalBuilder/BIOME), avec une architecture documentaire remaniée. L’ancien dépôt conserve l’historique ; le développement actif se poursuit ici. Choisissez Français ou English dans Paramètres, puis rechargez la page. BIOME mémorise la langue pour cette installation.
 
@@ -52,9 +52,9 @@ Sauvegardez séparément le catalogue et les originaux. Déplacer le catalogue n
 
 ## 1. Installer et démarrer
 
-Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.18), téléchargez `BIOME-Windows-portable-3.0.0-alpha.18.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
+Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.19), téléchargez `BIOME-Windows-portable-3.0.0-alpha.19.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
 
-Au premier démarrage, BIOME propose trois choix : créer un catalogue vide, ouvrir un catalogue existant, ou installer la démo. Les démarrages suivants rouvrent le dernier catalogue accessible. Fermez la fenêtre dédiée pour quitter BIOME ; le bouton **Quitter BIOME** reste aussi disponible.
+Au premier démarrage, BIOME propose trois choix : créer un catalogue vide, ouvrir un catalogue existant, ou installer la démo. Les démarrages suivants rouvrent le dernier catalogue accessible. Fermez la dernière fenêtre dédiée pour quitter BIOME.
 
 ![Premier lancement : les trois choix et le modèle de stockage](images/01-first-launch.jpg)
 
@@ -65,6 +65,12 @@ Dans **Catalogue → Créer un catalogue…**, choisissez un nom et un dossier p
 ![Créer un nouveau catalogue nommé](images/02-create-catalogue.jpg)
 
 ## 3. Essayer la démonstration
+
+Au premier démarrage, cliquez sur **Essayer la démo guidée**. Le panneau jaune vous invite à créer un groupe et un contact fictifs. Cochez le groupe sur la fiche du contact, puis retrouvez-le parmi les suggestions au moment de créer votre projet d’essai.
+
+Continuez dans un projet préparé avec une image d’exemple. Écrivez une note, retrouvez-la par date dans l’onglet **Frise**, puis choisissez quoi transmettre dans **Livraisons**. Par exemple, cochez votre note et l’image. BIOME les regroupe dans un ZIP que vous pouvez partager. Après extraction, ouvrez `README.html` dans votre navigateur pour voir le contenu. Le parcours fonctionne sans Ollama.
+
+Vous pouvez mettre le parcours en pause, puis le reprendre depuis **Projets** dans le catalogue de démonstration. Pour recommencer à la première étape, ouvrez **Paramètres**, puis **Prise en main → Rejouer la démo guidée**. Retrouvez votre espace de travail dans **Catalogue → Catalogues récents**.
 
 Dans **Catalogue → Essayer BIOME avec une démo**, choisissez où l’installer puis confirmez. Le dossier `BIOME-Demo` contient deux dossiers séparés : `Catalogue` et `Originals`. Il propose trois projets : conseil en segmentation, macro Fiji et analyse d’images synthétiques. Une installation existante n’est pas écrasée : choisissez un autre emplacement pour une nouvelle démo. Votre catalogue habituel reste dans les catalogues récents.
 
@@ -180,7 +186,9 @@ Les livraisons numérotées restent disponibles avec leur date, commentaire et l
 
 ## 11. Réutiliser contacts et groupes
 
-**Contacts** présente l’annuaire commun au catalogue. Ajoutez un contact avec son email facultatif, ou un groupe. Les actions **Modifier** corrigent les entrées et leurs attributions associées. Réutilisez un même nom pour un même groupe. Des noms distincts ne sont pas fusionnés automatiquement.
+Dans **Contacts**, ajoutez un groupe (par exemple un laboratoire), puis ajoutez ou modifiez une fiche de contact. Cochez un ou plusieurs groupes dans **Appartenance aux groupes**. Le tableau **Groupes** indique qui appartient à chaque groupe et le tableau **Contacts** affiche les groupes de chaque personne.
+
+Dans **Nouveau projet**, sélectionnez un contact de l’annuaire, puis cliquez sur l’un des groupes proposés pour remplir le champ **Groupe / laboratoire**. Vous pouvez aussi saisir un autre groupe ou laisser le champ vide. Les projets existants conservent le groupe choisi sur leur fiche. Les associations visibles dans d’anciens projets servent à retrouver leur contexte, et les appartenances se renseignent dans l’annuaire.
 
 ![Annuaire de démonstration](images/14-contacts.jpg)
 
@@ -248,13 +256,13 @@ Le total du temps reste la somme de tous les temps saisis, même sans catégorie
 
 ## Alpha 7 : version ouverte et suppression des fiches
 
-La version effectivement ouverte est affichée en haut de la fenêtre. Si une autre version fonctionne encore, le nouveau lanceur vous demande de cliquer sur **Quitter BIOME** dans cette ancienne fenêtre, puis de relancer la nouvelle version. Cet avertissement concerne les anciennes versions ; depuis alpha.9, fermer la dernière fenêtre dédiée arrête BIOME.
+La version effectivement ouverte est affichée en haut de la fenêtre. Si une autre version fonctionne encore, fermez ses fenêtres, attendez quelques secondes puis relancez la nouvelle version.
 
 Dans **Contacts**, cliquez sur **Supprimer…**. Une fiche inutilisée peut être retirée après confirmation. Si elle est associée à des projets, la liste des projets concernés est affichée et une fiche de remplacement du même type est obligatoire. Créez-la d’abord si nécessaire. Le bouton **Réattribuer et supprimer** met à jour les noms et l’email du contact dans les projets, puis retire l’ancienne fiche. Les bilans utilisent les nouvelles attributions. Les notes, livraisons et historiques sont conservés. Les projets dans la corbeille restent inchangés ; leur restauration peut réintroduire une ancienne fiche.
 
 ### Fermer BIOME
 
-Fermez la fenêtre dédiée avec sa croix habituelle. Fermer la dernière fenêtre BIOME arrête le programme et libère son verrou. Si plusieurs fenêtres BIOME sont ouvertes, le programme reste actif jusqu’à la fermeture de la dernière. Une copie ou un enregistrement déjà en cours côté serveur se termine avant l’arrêt. **Quitter BIOME** reste une alternative et ferme aussi les fenêtres de l’application.
+Fermez la fenêtre dédiée avec sa croix habituelle. Fermer la dernière fenêtre BIOME arrête le programme et libère son verrou. Si plusieurs fenêtres BIOME sont ouvertes, le programme reste actif jusqu’à la fermeture de la dernière. Une copie ou un enregistrement déjà en cours côté serveur se termine avant l’arrêt.
 
 Actualiser la page ou réduire la fenêtre ne déclenche pas l’arrêt. Ce fonctionnement concerne le lancement normal de l’application ; les lancements explicites sans fenêtre restent actifs jusqu’à leur arrêt. Pour cette première mise à jour depuis une ancienne version, quittez encore l’ancienne instance avant de lancer la nouvelle.
 

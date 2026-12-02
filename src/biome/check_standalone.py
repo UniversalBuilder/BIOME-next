@@ -25,7 +25,7 @@ def run(executable,msg=None):
             req=urllib.request.Request(url+'api/shutdown',data=b'{}',headers={'X-Biome-Token':token,'Content-Type':'application/json'})
             urllib.request.urlopen(req,timeout=10).read();assert p.wait(timeout=15)==0
         try:
-            process,url,page=launch();assert 'Quitter BIOME' in page
+            process,url,page=launch();assert 'stop-biome' not in page and 'Quitter BIOME' not in page
             token=re.search("const token='([^']+)'",page).group(1)
             def get(path):return json.load(urllib.request.urlopen(url+path,timeout=20))
             def post(path,data):return json.load(urllib.request.urlopen(urllib.request.Request(url+path,data=json.dumps(data).encode(),headers={'X-Biome-Token':token,'Content-Type':'application/json'}),timeout=30))

@@ -52,6 +52,38 @@ class DirectoryRemovalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'changé'):store.remove_directory_item(self.initial,data)
         self.assertEqual(store.load(self.root/'biome.json')['group'],'Old lab')
 
+    def test_memberships_are_explicit_and_do_not_change_project_group(self):
+        contact=self.item('contacts','Old contact')
+        self.assertEqual(contact.get('group_ids',[]),[])
+        group=store.add_directory_item(self.initial,{'kind':'groups','name':'Another lab'})['groups'][-1]
+        edited={'kind':'contacts','edit_id':contact['id'],'name':contact['name'],
+                'email':contact['email'],'group_ids':[group['id']],'base_group_ids':[]}
+        store.add_directory_item(self.initial,edited)
+        self.assertEqual(self.item('contacts','Old contact')['group_ids'],[group['id']])
+        old_lab=self.item('groups','Old lab')
+        self.assertEqual(store.load(self.root/'biome.json')['group_id'],old_lab['id'])
+        with self.assertRaisesRegex(ValueError,'ont changé'):
+            store.add_directory_item(self.initial,{**edited,'group_ids':[]})
+        with self.assertRaisesRegex(ValueError,'introuvable'):
+            store.add_directory_item(self.initial,{**edited,'group_ids':['missing']})
+        store.remove_directory_item(self.initial,self.payload('groups','Another lab'))
+        self.assertEqual(self.item('contacts','Old contact')['group_ids'],[])
+
+    def test_group_and_contact_replacements_keep_memberships(self):
+        group=self.item('groups','Old lab')
+        replacement=store.add_directory_item(self.initial,{'kind':'groups','name':'New lab'})['groups'][-1]
+        contact=self.item('contacts','Old contact')
+        payload=self.payload('groups','Old lab','New lab')
+        store.add_directory_item(self.initial,{'kind':'contacts','edit_id':contact['id'],'name':contact['name'],
+                                'email':contact['email'],'group_ids':[group['id'],replacement['id']]})
+        with self.assertRaisesRegex(ValueError,'changé'):
+            store.remove_directory_item(self.initial,payload)
+        store.remove_directory_item(self.initial,self.payload('groups','Old lab','New lab'))
+        self.assertEqual(self.item('contacts','Old contact')['group_ids'],[replacement['id']])
+        store.add_directory_item(self.initial,{'kind':'contacts','name':'New contact'})
+        store.remove_directory_item(self.initial,self.payload('contacts','Old contact','New contact'))
+        self.assertEqual(self.item('contacts','New contact')['group_ids'],[replacement['id']])
+
     def test_legacy_name_matching_and_interrupted_operation_recovery(self):
         project=store.load(self.root/'biome.json');project.pop('group_id',None);store.write_json(self.root/'biome.json',project)
         store.add_directory_item(self.initial,{'kind':'groups','name':'New lab'})

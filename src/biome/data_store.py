@@ -661,11 +661,28 @@ def add_directory_item(initial,data):
     if not isinstance(email,str) or len(email)>254 or (email and not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email)): raise ValueError('Adresse email invalide')
     records=directory(initial);name=name.strip()
     edit_id=data.get('edit_id')
+    group_ids=None
+    if 'group_ids' in data:
+        group_ids=data['group_ids']
+        available={group['id'] for group in records['groups']}
+        if (kind!='contacts' or not isinstance(group_ids,list)
+                or any(not isinstance(group_id,str) or group_id not in available for group_id in group_ids)):
+            raise ValueError('Un groupe sélectionné est introuvable. Rechargez l’annuaire.')
+        group_ids=sorted(set(group_ids))
+    email=email.strip() if kind=='contacts' else ''
     if any(item['name']==name and item['id']!=edit_id for item in records[kind]): raise ValueError('Ce nom existe déjà dans l’annuaire')
     if edit_id:
         item=next((item for item in records[kind] if item['id']==edit_id),None)
         if item is None: raise ValueError('Élément introuvable dans l’annuaire')
-        previous=dict(item);item.update(name=name,email=email.strip() if kind=='contacts' else '')
+        previous=dict(item)
+        if group_ids is not None:
+            if 'base_group_ids' in data and data['base_group_ids']!=item.get('group_ids',[]):
+                raise ValueError('Les groupes de ce contact ont changé. Rouvrez sa fiche pour les modifier.')
+            item['group_ids']=group_ids
+        item.update(name=name,email=email)
+        if name==previous['name'] and email==previous.get('email',''):
+            write_json(initial.parent/'.biome-directory.json',records)
+            return records
         key='contact' if kind=='contacts' else 'group'
         updates=[]
         for project_key,root in project_catalog(initial).items():
@@ -678,7 +695,10 @@ def add_directory_item(initial,data):
         write_json(initial.parent/'.biome-directory-pending.json',{'directory':records,'updates':updates})
         recover_directory(initial)
         return records
-    records[kind].append({'id':uuid.uuid4().hex,'name':name,'email':email.strip() if kind=='contacts' else ''})
+    item={'id':uuid.uuid4().hex,'name':name,'email':email}
+    if group_ids is not None:
+        item['group_ids']=group_ids
+    records[kind].append(item)
     write_json(initial.parent/'.biome-directory.json',records)
     return records
 
@@ -697,8 +717,9 @@ def directory_removal_preview(initial,data):
         project=load(root/'biome.json')
         if project.get(key+'_id')==item['id'] or (not project.get(key+'_id') and project.get(key)==item['name']):
             projects.append({'key':project_key,'title':project['title'],'fields':{field:project.get(field,'') for field in ['title','contact','group','contact_email','contact_id','group_id']}})
-    revision=hashlib.sha256(json.dumps([item,replacement,projects],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-    return {'item':item,'replacement':replacement,'projects':projects,'revision':revision}
+    members=sorted(contact['id'] for contact in records['contacts'] if item['id'] in contact.get('group_ids',[])) if kind=='groups' else item.get('group_ids',[])
+    revision=hashlib.sha256(json.dumps([item,replacement,projects,members],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    return {'item':item,'replacement':replacement,'projects':projects,'membership_count':len(members),'revision':revision}
 
 
 def remove_directory_item(initial,data):
@@ -712,6 +733,18 @@ def remove_directory_item(initial,data):
         if kind=='contacts':fields['contact_email']=replacement.get('email','')
         updates.append({'project':project['key'],'fields':fields})
     records[kind]=[item for item in records[kind] if item['id']!=data['id']]
+    if kind=='groups':
+        for contact in records['contacts']:
+            groups=set(contact.get('group_ids',[]))
+            if data['id'] not in groups:
+                continue
+            groups.remove(data['id'])
+            if replacement:
+                groups.add(replacement['id'])
+            contact['group_ids']=sorted(groups)
+    elif replacement and preview['item'].get('group_ids'):
+        target=next(contact for contact in records['contacts'] if contact['id']==replacement['id'])
+        target['group_ids']=sorted(set(target.get('group_ids',[])) | set(preview['item']['group_ids']))
     records.setdefault('history',[]).append({'action':'remove','kind':kind,'item':preview['item'],'replacement':replacement,'projects':[p['key'] for p in preview['projects']],'date':datetime.now().astimezone().isoformat()})
     write_json(initial.parent/'.biome-directory-pending.json',{'directory':records,'updates':updates})
     recover_directory(initial)
@@ -871,7 +904,7 @@ def project_overview(path,key):
         if item.get('receipt') and item.get('created_at'):
             dates.append(datetime.fromisoformat(item['created_at']).astimezone().replace(tzinfo=None))
     last=max(dates).isoformat() if dates else None
-    return {'key':key,'title':project['title'],'contact':project.get('contact',''),'group':project.get('group',''),'status':project.get('status',{}).get('value',''),'last_activity':last,'created_at':created,'historical':bool(legacy),'entry_count':len(entries),'report_excluded':scope(work)['excluded']}
+    return {'key':key,'title':project['title'],'contact':project.get('contact',''),'group':project.get('group',''),'status':project.get('status',{}).get('value',''),'last_activity':last,'created_at':created,'historical':bool(legacy),'guided_demo':project.get('demo') is True and project.get('guided_demo') is True,'entry_count':len(entries),'report_excluded':scope(work)['excluded']}
 
 def activity_report(initial,year=None,start=None,end=None):
     collected=[];years=set();warnings=[]

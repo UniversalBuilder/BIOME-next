@@ -51,8 +51,6 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                         page=page.replace('<main id="main-content">','<main id="main-content"><p role="status" style="padding:16px;border:1px solid #f4cf91;border-radius:8px">'+html.escape(startup_warning)+'</p>',1)
                     if desktop:
                         page=page.replace('BIOME · Prototype local','BIOME').replace('Prototype local','Application locale')
-                        page=page.replace('</nav>', '<button type="button" id="stop-biome">Quitter BIOME</button></nav>',1)
-                        page+='''<script>document.querySelector('#stop-biome').onclick=async function(){this.disabled=true;try{const r=await fetch('/api/shutdown',{method:'POST',headers:{'X-Biome-Token':token,'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw new Error('Arrêt impossible');document.body.replaceChildren();const p=document.createElement('p');p.style.padding='40px';p.textContent='BIOME est arrêté. Vous pouvez fermer cet onglet.';document.body.append(p)}catch(e){this.disabled=false;alert(e.message)}};</script>'''
                     self.send(200,ui_language.render(page,preferences()['language']),'text/html; charset=utf-8')
                 elif route=='/favicon.ico':
                     raw=(HERE/'favicon.ico').read_bytes()
@@ -212,11 +210,21 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     return self.send(202,json.dumps({'id':identifier}))
                 if route in ['/api/catalogue-create','/api/catalogue-open','/api/demo-install']:
                     from catalogues import create_catalogue,open_catalogue,remember_catalogue
-                    if route!='/api/catalogue-open' and Path(str(data.get('destination',''))).resolve().is_relative_to(initial.parent.resolve()):
+                    quick_demo=route=='/api/demo-install' and data.get('quick') is True
+                    destination=preferences_path.parent/'Getting Started' if quick_demo else data.get('destination')
+                    if route!='/api/catalogue-open' and Path(str(destination or '')).resolve().is_relative_to(initial.parent.resolve()):
                         raise ValueError('Choisissez une destination en dehors du catalogue courant.')
                     if route=='/api/demo-install':
                         from demo_catalogue import install_demo
-                        result=install_demo(data.get('destination'))
+                        sample=destination/'BIOME-Demo' if quick_demo else None
+                        if quick_demo and sample.exists():
+                            result=open_catalogue(str(sample/'Catalogue'))
+                            if not result['demo']:
+                                raise ValueError('Le dossier de démonstration est déjà utilisé par un autre catalogue.')
+                        else:
+                            if quick_demo:
+                                destination.mkdir(exist_ok=True)
+                            result=install_demo(str(destination) if quick_demo else destination)
                     elif route=='/api/catalogue-create':result=create_catalogue(data.get('destination'),data.get('name'))
                     else:result=open_catalogue(data.get('location'))
                     anchor=store.workspace_anchor(result['location'])

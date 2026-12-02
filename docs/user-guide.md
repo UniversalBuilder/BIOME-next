@@ -1,6 +1,6 @@
 # BIOME-next — illustrated user guide
 
-3.0.0-alpha.18 · Windows x64 · December 2, 2026
+3.0.0-alpha.19 · Windows x64 · December 2, 2026
 
 BIOME-next continues [BIOME 2.x](https://github.com/UniversalBuilder/BIOME) with a redesigned, folder-based architecture. Development continues in this repository. Choose French or English in Settings and reload the page. BIOME remembers the interface language for this installation. This guide also references some French control names. A [detailed French guide](guide-utilisateur.fr.md) is also available.
 
@@ -50,13 +50,19 @@ Back up original data separately from the catalogue. Referencing a folder does n
 
 ## 1. Install and start
 
-Download `BIOME-Windows-portable-3.0.0-alpha.18.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.18), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
+Download `BIOME-Windows-portable-3.0.0-alpha.19.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.19), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
 
-On first launch, create a catalogue, open an existing one or install the demo. Subsequent launches remember the selected catalogue. Close the dedicated window to quit BIOME; **Quitter BIOME** is also available.
+On first launch, create a catalogue, open an existing one or install the demo. Subsequent launches remember the selected catalogue. Close the last dedicated window to quit BIOME.
 
 ![First launch and storage model](images/01-first-launch.jpg)
 
 ## 2. Choose a catalogue or install the demo
+
+On first launch, select **Try the guided demo**. The yellow panel invites you to create a fictional group and contact. Tick the group on the contact record, then find it in the suggestions when you create your practice project.
+
+Continue in a prepared project with a sample image. Write an entry, find it by date on the **Timeline**, then choose what to share in **Deliveries**. For example, tick your entry and the image. BIOME bundles them into a ZIP you can share. Extract it and open `README.html` in your browser to see what it contains. The tour works without Ollama.
+
+You can pause the tour and resume it from **Projects** in the demo catalogue. To start again from the first step, open **Settings**, then select **Getting started → Replay the guided demo**. Find your regular workspace under **Catalogue → Recent catalogues**.
 
 In **Catalogue**, **Créer un catalogue…** asks for a name and parent folder and creates a new subfolder without overwriting an existing one. **Ouvrir un catalogue…** opens a recognized catalogue. **Catalogues récents** returns to a previous one.
 
@@ -152,7 +158,9 @@ Contents are grouped by notebook entry, with their date, original filename, capt
 
 ## 9. Contacts and shared categories
 
-**Contacts** adds and edits contacts and groups. Contact email is optional. Corrections update associated project attributions. Distinct names are not automatically merged: reuse consistent group names.
+In **Contacts**, add a group, such as a lab, then open or create a contact record. Tick one or more groups under **Group membership**. The **Groups** table lists each group’s members and the **Contacts** table shows each person’s groups.
+
+When you create a project, choose a contact from the directory and click one of the suggested groups to fill in the **Group / lab** field. You can also enter another group or leave the field blank. Existing projects keep the group chosen on their record. Set current memberships in the directory.
 
 ![Shared contact directory](images/14-contacts.jpg)
 
@@ -210,13 +218,13 @@ Total time includes all recorded sessions, even those without a category, so it 
 
 ## Alpha 7: running version and directory removal
 
-The running version is displayed in the header. If another release is still active, the new launcher asks you to click **Quitter BIOME** in the old window and launch the new version again. This warning concerns older releases; since alpha.9, closing the last dedicated window stops BIOME.
+The running version is displayed in the header. If another release is still active, close its windows, wait a few seconds, then start the new release again.
 
 In **Contacts**, click **Supprimer…**. Unused records can be removed after confirmation. Linked records require a replacement of the same type; affected projects are listed first. Create a replacement beforehand if needed. **Réattribuer et supprimer** updates project identities and the contact email before removing the old record. Reports use the new attributions. Notes, deliveries and history are preserved. Trashed projects remain unchanged; restoring one may reintroduce an old record.
 
 ### Closing BIOME
 
-Close the dedicated window with its usual close button. Closing the last BIOME window stops the application and releases its lock. If more than one BIOME window is open, the application stays active until the last one closes. An active server-side copy or save finishes before shutdown. **Quitter BIOME** remains an alternative and closes the application windows too.
+Close the dedicated window with its usual close button. Closing the last BIOME window stops the application and releases its lock. If more than one BIOME window is open, the application stays active until the last one closes. An active server-side copy or save finishes before shutdown.
 
 Refreshing a page, minimizing the window or using a different tab does not trigger shutdown. This behavior applies to the normal desktop launcher; explicitly headless/server launches remain active until stopped. The first update from an older release still requires quitting that old instance before launching this one.
 

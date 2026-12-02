@@ -1,4 +1,317 @@
 const themePicker = q('#settings-theme');
+
+const demoPanel = q('#demo-lesson');
+const demoAction = q('#demo-lesson-action');
+const demoNext = q('#demo-lesson-next');
+const demoDownload = q('#demo-lesson-download');
+const demoSteps = [
+  ["group",
+    "Créer un groupe",
+    "Un groupe peut être un laboratoire, un service ou une équipe. Commencez par créer un groupe fictif pour apprendre où retrouver ses membres.",
+    "Cliquez sur « Ajouter un groupe », puis enregistrez le nom proposé ou saisissez votre propre exemple."],
+  ["contact",
+    "Créer un contact et le rattacher",
+    "Une fiche de contact indique à quels groupes appartient une personne. Ajoutez un contact fictif et cochez « {group} » dans « Appartenance aux groupes ».",
+    "Après avoir enregistré le contact, retrouvez son nom dans la colonne « Membres » du tableau des groupes."],
+  ["project",
+    "Choisir le groupe d’un nouveau projet",
+    "Ouvrez « Nouveau projet ». Le contact « {contact} » est déjà renseigné pour l’exercice. BIOME propose ses groupes sous les champs de contact.",
+    "Cliquez sur « {group} » dans les suggestions, puis sur « Créer le projet d’essai ». Le groupe choisi sera enregistré sur ce projet."],
+  ["scope", "Définir le travail à faire",
+    "Dans BIOME, le « cadrage » répond à trois questions. Que faut-il faire ? Qu’allez-vous remettre ? Quelle est la prochaine action ?",
+    "Par exemple, pour aider Alex à analyser des images, vous pouvez promettre une image annotée et prévoir de tester la méthode sur un premier exemple."],
+  ["note", "Noter ce que vous avez fait",
+    "Le cahier est le journal du projet. Il garde la date de vos essais, échanges et décisions. Pour essayer, écrivez « J’ai testé la méthode sur une image » et enregistrez la note.",
+    "Vous pouvez aussi indiquer le temps passé, par exemple 15 minutes, et ajouter une image pour illustrer la note."],
+  ["timeline", "Retrouver une note par date",
+    "L’onglet « Frise » présente les notes dans l’ordre où les événements se sont produits. Faites défiler la ligne de gauche à droite, puis cliquez sur une carte datée pour ouvrir la note complète.",
+    "Essayez avec la note que vous venez d’écrire. Chaque carte montre un extrait de la note si Ollama est désactivé."],
+  ["files", "Retrouver les fichiers du projet",
+    "Ouvrez « Fichiers » pour retrouver les documents ajoutés dans le cahier, comme l’image d’exemple, et les fichiers ou dossiers que vous avez liés.",
+    "Si un gros fichier est déjà dans votre dossier de travail, liez-le à BIOME. Vous pourrez le retrouver ici en gardant une seule copie sur le disque."],
+  ["delivery", "Choisir quoi envoyer",
+    "Dans « Livraisons », cochez ce que votre destinataire doit recevoir : une ou plusieurs notes, des images, des documents ou des scripts. Cochez votre note, puis utilisez la recherche pour trouver et cocher synthetic-cells.png.",
+    "Cliquez sur « Vérifier la livraison », puis sur « Créer le ZIP ». Le ZIP rassemble votre sélection dans un seul fichier à partager."],
+  ["report", "Voir combien de temps vous avez passé",
+    "Dans « Bilan », choisissez une année ou une plage de dates pour voir le total des heures enregistrées et leur répartition par projet.",
+    "Dans un projet, « Temps & bilan » permet par exemple d’ajouter 30 minutes de préparation sans écrire de note. Pour un essai interne, cochez « Exclure ce projet de tous les bilans » pour que ses heures restent dans le projet et ne gonflent pas les totaux de votre activité."],
+  ["catalogue", "Passer à vos propres projets",
+    "Un catalogue est le dossier où BIOME enregistre vos projets, vos notes et les fichiers que vous avez préparés pour les partager. La démo utilise son propre dossier.",
+    "Pour démarrer, cliquez sur « Créer un catalogue… », puis sur « Nouveau projet » dans Projets. Si vous avez déjà un catalogue, ouvrez « Catalogues récents » pour le retrouver."],
+];
+const lastDemoStage = demoSteps.length - 1;
+q('#demo-lesson-progress').max = demoSteps.length;
+const demoStorageKey = 'biome-guided-demo';
+let demoTour;
+try { demoTour = JSON.parse(localStorage.getItem(demoStorageKey)); } catch {}
+if (Number.isInteger(demoTour?.stage)) {
+  const legacyStages = ['scope', 'note', 'timeline', 'files', 'delivery', 'report', 'catalogue', 'catalogue'];
+  demoTour.stage = legacyStages[demoTour.stage] || 'group';
+}
+
+function saveDemoTour(changes) {
+  demoTour = {...demoTour, ...changes};
+  try { localStorage.setItem(demoStorageKey, JSON.stringify(demoTour)); } catch {}
+  q('#demo-resume').textContent = biomeText(demoTour.finished ? 'Rejouer la démo guidée' : 'Reprendre la démo guidée');
+}
+
+async function startDemoTour(event) {
+  const button = event.currentTarget;
+  const replay = button.id === 'demo-replay';
+  const status = q('#' + button.id + '-status');
+  button.disabled = true;
+  status.textContent = biomeText('Ouverture de la démo…');
+  try {
+    let example = q('#demo-banner').hidden ? null : projects.find(project => project.guided_demo);
+    if (!example) {
+      await conservationPost('/api/demo-install', {quick: true});
+      projectKey = null;
+      await loadHome();
+      example = projects.find(project => project.guided_demo);
+    }
+    if (!example) throw new Error(biomeText('Le projet de démonstration est introuvable.'));
+    const fresh = replay || !demoTour || demoTour.key !== example.key || demoTour.finished;
+    if (fresh) {
+      demoTour = null;
+      saveDemoTour({key: example.key, run: crypto.randomUUID().slice(0, 6), stage: 'group', paused: false, finished: false});
+    } else {
+      saveDemoTour({paused: false});
+    }
+    showSpace('#home');
+    await openProject(example.key);
+    if (data?.project_key !== example.key) throw new Error(q('#error').textContent);
+    if (fresh) resetDirectoryEditor();
+    enterDemoStage(demoTour.stage);
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+for (const id of ['demo-resume', 'demo-quick-start', 'demo-replay']) {
+  q('#' + id).onclick = startDemoTour;
+}
+
+function enterDemoStage(stage) {
+  if (stage === 'delivery' && !demoTour.deliveryBaseline) {
+    saveDemoTour({stage, deliveryBaseline: (data.deliveries || []).map(item => item.id)});
+  } else {
+    saveDemoTour({stage});
+  }
+  q('#framing-form').hidden = true;
+  if (stage === 'group' || stage === 'contact') {
+    if (q('#directory-view').hidden) q('#open-directory').click();
+  } else if (stage === 'project') {
+    q('#new-project-form').hidden = true;
+    showSpace('#home');
+  }
+  else if (stage === 'report') q('#open-report').click();
+  else if (stage === 'catalogue') q('#open-maintenance').click();
+  else {
+    showSpace('#project-workspace');
+    showView(stage === 'files' ? 'files' : stage === 'delivery' ? 'deliveries' : 'notebook');
+    showNotebookView(stage === 'timeline' ? 'timeline' : 'entries');
+  }
+  focusDemoPanel();
+}
+
+function focusDemoPanel() {
+  renderDemoLesson();
+  if (demoPanel.hidden) return;
+  q('#demo-lesson-title').focus({preventScroll: true});
+  demoPanel.scrollIntoView({block: 'start'});
+}
+
+function demoDraft(...stages) {
+  if (!demoPanel.hidden && stages.includes(demoTour?.stage)) return demoTour;
+}
+
+function currentDemoDraft(draft) {
+  return draft && draft.run === demoTour?.run && draft.stage === demoTour.stage
+    && demoTour.key === projectKey && !q('#demo-banner').hidden;
+}
+
+function openDemoDirectoryForm(kind) {
+  resetDirectoryEditor();
+  directoryKind.value = kind;
+  showMembershipChoices();
+  const name = q('#directory-name');
+  name.value = biomeText(kind === 'groups' ? 'Labo Démo' : 'Camille Démo') + ' ' + demoTour.run;
+  if (kind === 'contacts') {
+    const filter = q('#directory-group-filter');
+    filter.value = demoTour.group.name;
+    filter.dispatchEvent(new Event('input'));
+  }
+  name.focus({preventScroll: true});
+  q('#directory-form').scrollIntoView({block: 'start'});
+}
+
+function demoDirectoryDraft(payload) {
+  if (payload.edit_id) return;
+  const draft = demoDraft(payload.kind === 'groups' ? 'group' : 'contact');
+  if (draft?.stage === 'contact' && !draft.contact && !payload.group_ids.includes(draft.group.id)) {
+    throw new Error(biomeText('Pour cet exercice, cochez le groupe créé à l’étape précédente.'));
+  }
+  return draft;
+}
+
+function recordDemoDirectorySave(draft, payload, records) {
+  if (!currentDemoDraft(draft) || demoTour[draft.stage]) return false;
+  const {id, name} = records[payload.kind].find(item => item.name === payload.name.trim());
+  saveDemoTour({[draft.stage]: {id, name}});
+  return true;
+}
+
+let preparedDemoProjectRun;
+async function openDemoProjectForm() {
+  if (preparedDemoProjectRun !== demoTour.run) {
+    preparedDemoProjectRun = demoTour.run;
+    q('#new-project-form').reset();
+    resetRequestImport();
+    q('#new-title').value = biomeText('Projet d’essai') + ' ' + demoTour.run;
+    q('#new-contact').value = demoTour.contact.name;
+    q('#new-request').value = biomeText('Pouvez-vous m’aider à annoter une image d’exemple ?');
+  }
+  await q('#new-project').onclick();
+}
+
+function demoProjectDraft(payload) {
+  const draft = demoDraft('project');
+  if (!draft || draft.createdProjectKey || payload.contact.trim() !== draft.contact.name) return;
+  if (payload.group.trim() !== draft.group.name) {
+    throw new Error(biomeText('Pour cet exercice, sélectionnez le groupe proposé pour le contact fictif.'));
+  }
+  return draft;
+}
+
+function recordDemoProject(draft, project) {
+  if (!currentDemoDraft(draft)) return false;
+  saveDemoTour({createdProjectKey: project.key});
+  return true;
+}
+
+function writeDemoNote() {
+  showView('notebook');
+  showNotebookView('entries');
+  if (q('#form').hidden || editingId !== null) q('#compose').click();
+  q('#text').focus();
+  q('#form').scrollIntoView({block: 'start'});
+}
+
+function demoNoteDraft() {
+  if (editingId === null) return demoDraft('note');
+}
+
+function recordDemoNote(draft, entry) {
+  if (currentDemoDraft(draft) && !draft.noteId) {
+    saveDemoTour({noteId: entry.id});
+  }
+}
+
+function prepareDemoDelivery() {
+  showView('deliveries');
+  if (q('#delivery-form').hidden) q('#new-delivery').click();
+  const target = q('#ds-selection').hidden ? '#ds-create' : '#ds-search';
+  q(target).focus({preventScroll: true});
+  q('#delivery-form').scrollIntoView({block: 'start'});
+}
+
+function renderDemoLesson() {
+  const previousStage = demoPanel.hidden ? null : demoPanel.dataset.stage;
+  const stage = demoTour?.stage;
+  const index = demoSteps.findIndex(([id]) => id === stage);
+  const expectedView = {group: '#directory-view', contact: '#directory-view', project: '#home',
+    report: '#activity-report', catalogue: '#maintenance-view'}[stage] || '#project-workspace';
+  demoPanel.hidden = index < 0 || demoTour.paused || demoTour.finished
+    || q('#demo-banner').hidden || q(expectedView).hidden
+    || demoTour.key !== projectKey || data?.project_key !== projectKey
+    || data.project.guided_demo !== true;
+  if (demoPanel.hidden) return;
+  demoPanel.dataset.stage = stage;
+  let [, title, description, example] = demoSteps[index];
+  const note = data.entries.find(entry => entry.id === demoTour.noteId);
+  const delivery = stage === 'delivery' && demoTour.deliveryBaseline
+    && (data.deliveries || []).find(item => !demoTour.deliveryBaseline.includes(item.id));
+  const justCompletedAction = previousStage === stage && !demoAction.hidden
+    && ((stage === 'note' && note) || delivery);
+  const exerciseComplete = {group: demoTour.group, contact: demoTour.contact, project: demoTour.createdProjectKey}[stage];
+  if (exerciseComplete) {
+    if (stage === 'group') {
+      description = 'Le groupe « {group} » est enregistré. Vous pouvez maintenant lui ajouter un membre.';
+    } else if (stage === 'contact') {
+      description = '« {contact} » apparaît maintenant dans la colonne « Membres » de « {group} ».';
+    } else {
+      description = 'Votre projet d’essai a été créé avec le groupe « {group} ».';
+      example = 'La suite se déroule dans un projet déjà préparé avec une image d’exemple à retrouver et à partager.';
+    }
+  }
+  const exerciseText = message => biomeText(message).replace(/\{(group|contact)\}/g, (_, kind) => demoTour[kind]?.name || '');
+  q('#demo-lesson-title').textContent = biomeText(title);
+  q('#demo-lesson-step').textContent = biomeText('Démo guidée · Étape {step} sur {total}')
+    .replace('{step}', index + 1).replace('{total}', demoSteps.length);
+  q('#demo-lesson-progress').value = index + 1;
+  q('#demo-lesson-copy').textContent = exerciseText(description);
+  q('#demo-lesson-example').textContent = exerciseText(example);
+  demoAction.hidden = true;
+  demoDownload.hidden = true;
+  demoNext.hidden = false;
+  demoNext.textContent = biomeText(index === lastDemoStage ? 'Terminer le parcours' : 'Étape suivante');
+  demoNext.onclick = () => {
+    if (index < lastDemoStage) enterDemoStage(demoSteps[index + 1][0]);
+    else {
+      saveDemoTour({finished: true});
+      renderDemoLesson();
+      q('#catalogue-new').focus({preventScroll: true});
+    }
+  };
+
+  if (['group', 'contact', 'project'].includes(stage) && !exerciseComplete) {
+    demoAction.hidden = false;
+    demoNext.hidden = true;
+    const actions = {
+      group: ['Ajouter un groupe', () => openDemoDirectoryForm('groups')],
+      contact: ['Ajouter un contact', () => openDemoDirectoryForm('contacts')],
+      project: ['Nouveau projet', openDemoProjectForm],
+    };
+    demoAction.textContent = biomeText(actions[stage][0]);
+    demoAction.onclick = actions[stage][1];
+  } else if (stage === 'scope') {
+    demoAction.hidden = false;
+    demoAction.textContent = biomeText('Voir l’objectif et la prochaine action');
+    demoAction.onclick = () => q('#edit-framing').click();
+  } else if (stage === 'note' && !note) {
+    demoAction.hidden = false;
+    demoAction.textContent = biomeText('Écrire ma note');
+    demoAction.onclick = writeDemoNote;
+    demoNext.hidden = true;
+  } else if (stage === 'delivery' && !delivery) {
+    demoAction.hidden = false;
+    demoAction.textContent = biomeText('Préparer une livraison');
+    demoAction.onclick = prepareDemoDelivery;
+    demoNext.hidden = true;
+  } else if (stage === 'delivery') {
+    q('#demo-lesson-copy').textContent = biomeText('Ouvrez le ZIP téléchargé et extrayez son contenu. Le fichier README.html s’ouvre dans votre navigateur et présente les éléments que vous avez choisis.');
+    q('#demo-lesson-example').textContent = biomeText('Envoyez le ZIP entier pour que votre destinataire ait aussi les fichiers.');
+    demoDownload.hidden = false;
+    demoDownload.href = api('/api/delivery?id=' + encodeURIComponent(delivery.id));
+  }
+  demoNext.classList.toggle('primary', demoAction.hidden && demoDownload.hidden);
+  if (justCompletedAction) {
+    (stage === 'delivery' ? demoDownload : demoNext).focus({preventScroll: true});
+    demoPanel.scrollIntoView({block: 'start'});
+  }
+}
+
+if (demoTour?.finished) q('#demo-resume').textContent = biomeText('Rejouer la démo guidée');
+
+q('#demo-lesson-pause').onclick = () => {
+  saveDemoTour({paused: true});
+  renderDemoLesson();
+  q('#context-help').focus({preventScroll: true});
+};
+
 const languagePicker = q('#settings-language');
 const languageReload = q('#settings-language-reload');
 let savedLanguage = document.documentElement.lang;
@@ -1060,7 +1373,6 @@ q('#pin-form').onsubmit = event => {
     'ds-rename-cancel': biomeText("Fermer la correction du libellé sans enregistrer la nouvelle saisie."),
     'ds-preview-select': biomeText("Ajouter ou retirer ce fichier de la sélection de livraison."),
     'ds-expand': biomeText("Afficher l’image en grand pour vérifier son contenu."),
-    'stop-biome': biomeText("Arrêter le serveur local BIOME. Enregistrez votre travail avant de quitter.")
   };
   const screens = {
     projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un contact et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, le contact ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-alpha.19 - 2026-12-02
+
+- Start with a ten-step guided demo in a separate fictional catalogue and create a first ZIP without configuring Ollama.
+- Assign contacts to one or more groups, see each group’s members and pick from a contact’s groups when creating a project.
+- Replay the tour from Settings, or pause and resume it from Projects.
+- Close the last dedicated BIOME window to stop the local server. The navigation no longer shows a separate Quit command.
+
 ## 3.0.0-alpha.18 - 2026-12-02
 
 - Choose French or English in Settings and retain the interface language across reloads and restarts.

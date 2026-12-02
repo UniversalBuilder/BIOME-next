@@ -43,7 +43,7 @@ def main():
                 if parsed.scheme!='http' or parsed.hostname!='127.0.0.1' or not parsed.port:raise ValueError('Invalid local instance')
                 running=instance.get('version') or 'version antérieure'
                 if running!=VERSION:
-                    message=f'BIOME {running} est déjà ouvert. Vous avez lancé BIOME {VERSION}.\n\nDans la fenêtre existante, cliquez sur « Quitter BIOME », puis relancez cette nouvelle version. Vos projets restent conservés.'
+                    message=f'BIOME {running} est déjà ouvert. Vous avez lancé BIOME {VERSION}.\n\nFermez toutes les fenêtres BIOME ouvertes, attendez quelques secondes, puis relancez cette nouvelle version.'
                     if args.no_browser:
                         if sys.stderr:sys.stderr.write(message+'\n')
                     else:

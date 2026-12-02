@@ -173,6 +173,49 @@ html[data-theme=graphite], html[data-theme=graphite] body { background: #14171c;
 [data-theme=graphite] :is(input, select, textarea, .note-editor) { background: #191d25; }
 #settings-view .surface { max-width: 760px; }
 #settings-theme { min-width: 160px; }
+.surface.demo-start {
+  background: linear-gradient(115deg, #fff3c5, #ffe6a1);
+  color: #352309;
+  border: 1px solid #ffd45f;
+  border-left-width: 5px;
+  box-shadow: 0 8px 28px #0003, 0 0 24px #ffcd5322;
+  padding: clamp(16px, 2.5vw, 24px);
+}
+.demo-start h2 { margin: 0 0 6px; color: inherit; }
+.demo-start h2::before { display: none; }
+.demo-start p { margin: 0 0 12px; color: inherit; }
+.demo-start .demo-kicker { color: #674409; font-size: .75rem; font-weight: 750; margin-bottom: 4px; }
+.demo-start progress { display: block; width: min(13rem, 100%); height: .5rem; margin: 0 0 12px; accent-color: #875400; }
+.demo-start button, .demo-start .button { background: #fff6d9; color: #4e3208; border-color: #b88735; box-shadow: none; }
+.demo-start .primary { background: #634000; color: #fff8df; border-color: #634000; }
+.demo-start button:hover:not(:disabled), .demo-start .button:hover { background: #fff9e9; color: #412700; border-color: #82540c; }
+.demo-start .primary:hover:not(:disabled) { background: #4b2f00; color: #fff8df; border-color: #4b2f00; }
+.demo-start :focus-visible { outline: 2px solid #5b3600; outline-offset: 3px; }
+.demo-start [role=status]:empty { display: none; }
+.demo-start .row { align-items: center; }
+#demo-lesson { margin-bottom: 20px; scroll-margin-top: 16px; }
+#demo-lesson-download { display: inline-flex; align-items: center; padding: 8px 12px; }
+#demo-lesson-pause { margin-inline-start: auto; }
+#demo-resume { margin-bottom: 12px; }
+
+#directory-form { scroll-margin-top: 16px; }
+#directory-memberships { margin: 14px 0; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+#directory-memberships legend { padding-inline: 6px; font-weight: 650; }
+#directory-group-filter { display: block; width: min(100%, 24rem); }
+.directory-membership-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 4px 14px;
+  max-height: 14rem;
+  overflow: auto;
+}
+.directory-membership-list label { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
+.directory-membership-list input { flex: none; }
+.directory-related { margin: 0; padding-inline-start: 1.2em; }
+.directory-related li + li { margin-top: 3px; }
+.project-contact-groups { margin: 0 0 12px; }
+.project-contact-groups p { margin: 0 0 6px; }
+.project-group-options button { padding: 5px 10px; min-height: 0; }
 
 .note-editor { margin: 7px 0 14px; border: 1px solid #819bd355; border-radius: 10px; background: #10192e; }
 .note-editor:focus-within { border-color: #6dd8f58c; }
