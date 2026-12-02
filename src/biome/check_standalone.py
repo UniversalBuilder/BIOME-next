@@ -123,9 +123,16 @@ def run(executable,msg=None):
             try:urllib.request.urlopen(urllib.request.Request(url+'api/shutdown',data=b'{}',headers={'X-Biome-Token':'wrong'}),timeout=10)
             except urllib.error.HTTPError as error:assert error.code==403
             else:raise AssertionError('Unauthenticated shutdown accepted')
+            post('api/preferences',{'theme':'graphite'})
+            preferences=post('api/preferences',{'language':'en'})
+            assert preferences['theme']=='graphite' and preferences['language']=='en'
             stop(process,url,token);assert not (state/'instance.json').exists()
             process,url,page=launch();token=re.search("const token='([^']+)'",page).group(1)
             assert str(catalog)==get('api/workspace')['location'] and len(get('api/projects'))==1
+            assert '<html lang="en">' in page and '>Settings</button>' in page
+            assert get('api/about')['ui_language']=='en'
+            assert get('api/preferences')['theme']=='graphite'
+            post('api/preferences',{'language':'fr'})
             stop(process,url,token)
             original_settings=(state/'workspace.json').read_bytes();catalog.rename(base/'offline catalogue')
             process,url,page=launch();token=re.search("const token='([^']+)'",page).group(1)

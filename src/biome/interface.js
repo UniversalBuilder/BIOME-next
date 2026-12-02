@@ -1,4 +1,7 @@
 const themePicker = q('#settings-theme');
+const languagePicker = q('#settings-language');
+const languageReload = q('#settings-language-reload');
+let savedLanguage = document.documentElement.lang;
 
 function applyTheme(theme) {
   const selected = theme === 'graphite' ? 'graphite' : 'pandora';
@@ -8,7 +11,7 @@ function applyTheme(theme) {
 
 async function settingsGet(path) {
   const response = await fetch(path);
-  if (!response.ok) throw new Error('Informations indisponibles.');
+  if (!response.ok) throw new Error(biomeText("Informations indisponibles."));
   return response.json();
 }
 
@@ -21,7 +24,28 @@ function settingsFeedback(message) {
 settingsGet('/api/preferences').then(preferences => {
   applyTheme(preferences.theme);
   themePicker.disabled = false;
-}).catch(() => settingsFeedback('Impossible de lire la préférence de thème. Rechargez BIOME pour réessayer.'));
+  savedLanguage = preferences.language;
+  languagePicker.value = savedLanguage;
+  languagePicker.disabled = false;
+  languageReload.hidden = savedLanguage === document.documentElement.lang;
+}).catch(() => settingsFeedback(biomeText("Impossible de lire la préférence de thème. Rechargez BIOME pour réessayer.")));
+
+languagePicker.onchange = async () => {
+  languagePicker.disabled = true;
+  const status = q('#settings-language-status');
+  try {
+    const result = await conservationPost('/api/preferences', {language: languagePicker.value});
+    savedLanguage = result.language;
+    languageReload.hidden = savedLanguage === document.documentElement.lang;
+    status.textContent = languageReload.hidden ? '' : biomeText('Langue enregistrée. Rechargez la page pour appliquer le choix.');
+  } catch (error) {
+    languagePicker.value = savedLanguage;
+    status.textContent = error.message;
+  } finally {
+    languagePicker.disabled = false;
+  }
+};
+languageReload.onclick = () => location.reload();
 
 themePicker.onchange = async () => {
   themePicker.disabled = true;
@@ -29,7 +53,7 @@ themePicker.onchange = async () => {
   try {
     const preferences = await conservationPost('/api/preferences', {theme: themePicker.value});
     applyTheme(preferences.theme);
-    settingsFeedback('Thème enregistré.');
+    settingsFeedback(biomeText("Thème enregistré."));
   } catch (error) {
     applyTheme(document.documentElement.dataset.theme);
     settingsFeedback(error.message);
@@ -41,10 +65,10 @@ themePicker.onchange = async () => {
 q('#open-settings').onclick = async () => {
   showSpace('#settings-view');
   const about = q('#settings-about');
-  about.textContent = 'Chargement…';
+  about.textContent = biomeText("Chargement…");
   try {
     const info = await settingsGet('/api/about');
-    about.textContent = `${info.name} ${info.version} · Format de projet ${info.project_format} · Format de catalogue ${info.catalogue_format}`;
+    about.textContent = `${info.name} ${info.version}${biomeText(" · Format de projet ")}${info.project_format}${biomeText(" · Format de catalogue ")}${info.catalogue_format}`;
   } catch (error) {
     about.textContent = error.message;
   }
@@ -85,7 +109,7 @@ function renderTimeline() {
     const station = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.dataset.tooltip = 'Ouvrir cette entrée dans le cahier.';
+    button.dataset.tooltip = biomeText("Ouvrir cette entrée dans le cahier.");
     const date = document.createElement('strong');
     const [day, clock] = entry.date_source.split(' ');
     date.textContent = day;
@@ -120,8 +144,8 @@ function renderTimeline() {
   const missing = data.entries.filter(entry => !entry.timeline_summary);
   const id = data.project.id;
   timelineButton.disabled = timelineBusy || !missing.length;
-  timelineButton.textContent = enabledTimelines.has(id) ? 'Actualiser les résumés' : 'Activer les résumés IA';
-  if (!data.entries.length) timelineStatus.textContent = 'Les entrées du cahier apparaîtront ici.';
+  timelineButton.textContent = enabledTimelines.has(id) ? biomeText("Actualiser les résumés") : biomeText("Activer les résumés IA");
+  if (!data.entries.length) timelineStatus.textContent = biomeText("Les entrées du cahier apparaîtront ici.");
   const revision = JSON.stringify(missing.map(entry => entry.revision));
   if (enabledTimelines.has(id) && missing.length && !timelineBusy && ollamaModel.value
       && timelineAttempts.get(id) !== revision) {
@@ -131,7 +155,7 @@ function renderTimeline() {
 
 timelineButton.onclick = () => {
   if (!ollamaModel.value || ollamaModel.disabled) {
-    timelineStatus.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    timelineStatus.textContent = biomeText("Choisissez un modèle dans Paramètres → Ollama.");
     return;
   }
   const id = data.project.id;
@@ -145,23 +169,23 @@ async function generateTimeline(id, revision) {
   timelineAttempts.set(id, revision);
   timelineBusy = true;
   timelineButton.disabled = true;
-  timelineStatus.textContent = 'Préparation des résumés…';
+  timelineStatus.textContent = biomeText("Préparation des résumés…");
   try {
     const job = await conservationPost(api('/api/summarize-timeline'), {model: ollamaModel.value});
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, 1100));
       const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
         {headers: {'X-Biome-Token': token}});
-      if (!response.ok) throw new Error('Progression indisponible. Réessayez.');
+      if (!response.ok) throw new Error(biomeText("Progression indisponible. Réessayez."));
       const state = await response.json();
       if (state.state === 'running') {
-        if (view === timelineView) timelineStatus.textContent = `${state.completed} / ${state.total} entrées traitées…`;
+        if (view === timelineView) timelineStatus.textContent = `${state.completed} / ${state.total}${biomeText(" entrées traitées…")}`;
         continue;
       }
       if (view === timelineView) {
         await load();
         if (view === timelineView) timelineStatus.textContent = state.error || (
-          state.failed ? 'Certains résumés restent à générer.' : 'Résumés à jour.'
+          state.failed ? 'Certains résumés restent à générer.' : biomeText("Résumés à jour.")
         );
       }
       break;
@@ -203,7 +227,7 @@ function appendEntryTranslation(card, entry) {
   const details = document.createElement('details');
   details.className = 'entry-translation';
   const summary = document.createElement('summary');
-  summary.textContent = target === 'en' ? 'Traduction · English' : 'Traduction · Français';
+  summary.textContent = target === 'en' ? biomeText("Traduction · English") : biomeText("Traduction · Français");
   const body = document.createElement('div');
   renderNoteBody(body, text, 'plain');
   details.append(summary, body);
@@ -229,30 +253,30 @@ projectLanguage.onchange = async () => {
 
 q('#translate-project').onclick = async () => {
   if (!ollamaModel.value || ollamaModel.disabled) {
-    translationProgress.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    translationProgress.textContent = biomeText("Choisissez un modèle dans Paramètres → Ollama.");
     return;
   }
   const view = translationView;
   translationBusy = true;
   renderProjectTranslation();
-  translationProgress.textContent = 'Démarrage de la traduction…';
+  translationProgress.textContent = biomeText("Démarrage de la traduction…");
   try {
     const job = await conservationPost(api('/api/translate-project'), {model: ollamaModel.value});
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, 1100));
       const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
         {headers: {'X-Biome-Token': token}});
-      if (!response.ok) throw new Error('Progression indisponible. Vous pouvez relancer le lot.');
+      if (!response.ok) throw new Error(biomeText("Progression indisponible. Vous pouvez relancer le lot."));
       const state = await response.json();
       if (state.state === 'running') {
-        if (view === translationView) translationProgress.textContent = `${state.completed} / ${state.total} notes traitées…`;
+        if (view === translationView) translationProgress.textContent = `${state.completed} / ${state.total}${biomeText(" notes traitées…")}`;
         continue;
       }
       if (view === translationView) {
         await load();
         if (view === translationView) {
           translationProgress.textContent = state.state === 'error' ? state.error
-            : `${state.total - state.failed} / ${state.total} notes disponibles dans la langue cible.`;
+            : `${state.total - state.failed} / ${state.total}${biomeText(" notes disponibles dans la langue cible.")}`;
         }
       }
       break;
@@ -269,15 +293,15 @@ ollamaConnection.onclick = async () => {
   const status = q('#ollama-status');
   ollamaConnection.disabled = true;
   ollamaModel.disabled = true;
-  status.textContent = 'Connexion à Ollama…';
+  status.textContent = biomeText("Connexion à Ollama…");
   try {
     const selected = ollamaModel.value;
     const {models} = await conservationPost('/api/ollama-models', {});
-    ollamaModel.replaceChildren(new Option('Choisir un modèle', ''),
+    ollamaModel.replaceChildren(new Option(biomeText("Choisir un modèle"), ''),
       ...models.map(model => new Option(model, model)));
     ollamaModel.value = models.includes(selected) ? selected : models.length === 1 ? models[0] : '';
     ollamaModel.disabled = !models.length;
-    status.textContent = models.length ? 'Ollama est accessible.' : 'Aucun modèle local installé.';
+    status.textContent = models.length ? biomeText("Ollama est accessible.") : biomeText("Aucun modèle local installé.");
   } catch (error) {
     ollamaModel.value = '';
     status.textContent = error.message;
@@ -316,10 +340,10 @@ function setAiOriginal(note) {
     aiOriginal.text === originalNote.text && aiOriginal.body_format === originalNote.body_format
   );
   const exact = aiOriginal?.before_replacement === true;
-  button.textContent = exact ? 'Rétablir le texte avant l’IA' : 'Récupérer la copie IA archivée';
+  button.textContent = exact ? biomeText("Rétablir le texte avant l’IA") : biomeText("Récupérer la copie IA archivée");
   button.dataset.tooltip = exact
     ? 'Récupérer le brouillon qui précédait la dernière carte appliquée.'
-    : 'Récupérer le texte conservé par un aperçu précédent.';
+    : biomeText("Récupérer le texte conservé par un aperçu précédent.");
 }
 
 function replaceAiDraft(note, original) {
@@ -343,16 +367,16 @@ async function runNoteAi(button) {
   const text = editor.innerText.trim();
   const current = () => q('#text') === editor && !q('#form').hidden;
   if (!ollamaModel.value || ollamaModel.disabled) {
-    status.textContent = 'Choisissez un modèle dans Paramètres → Ollama.';
+    status.textContent = biomeText("Choisissez un modèle dans Paramètres → Ollama.");
     return;
   }
   if (!text) {
-    status.textContent = 'Saisissez une note.';
+    status.textContent = biomeText("Saisissez une note.");
     return;
   }
   aiToggle.focus();
   for (const tool of aiButtons) tool.disabled = true;
-  status.textContent = 'Génération en cours…';
+  status.textContent = biomeText("Génération en cours…");
   try {
     const request = await fetch('/api/ollama-note', {
       method: 'POST',
@@ -360,15 +384,15 @@ async function runNoteAi(button) {
       body: JSON.stringify({model: ollamaModel.value, text, action: button.dataset.noteAi}),
     });
     if (request.status === 404) {
-      throw new Error('Cette instance de BIOME ne reconnaît pas les outils IA. Ouvrez le nouvel aperçu.');
+      throw new Error(biomeText("Cette instance de BIOME ne reconnaît pas les outils IA. Ouvrez le nouvel aperçu."));
     }
     const job = await request.json();
-    if (!request.ok) throw new Error(job.error || 'Impossible de lancer la génération.');
+    if (!request.ok) throw new Error(job.error || biomeText("Impossible de lancer la génération."));
     while (current()) {
       await new Promise(resolve => setTimeout(resolve, 800));
       const response = await fetch('/api/ollama-note?id=' + encodeURIComponent(job.id),
         {headers: {'X-Biome-Token': token}});
-      if (!response.ok) throw new Error('Proposition indisponible.');
+      if (!response.ok) throw new Error(biomeText("Proposition indisponible."));
       const state = await response.json();
       if (state.state === 'running') continue;
       if (state.state === 'error') throw new Error(state.error);
@@ -388,7 +412,7 @@ async function runNoteAi(button) {
           card.onclick = () => {
             result.close();
             if (!current() || editor.innerHTML !== sourceHtml) {
-              status.textContent = 'Le brouillon a changé. Relancez la génération.';
+              status.textContent = biomeText("Le brouillon a changé. Relancez la génération.");
               return;
             }
             replaceAiDraft({text: proposal.text, body_format: 'plain'}, {...source, before_replacement: true});
@@ -420,7 +444,7 @@ function setEntryFileDraft(paths) {
     row.className = 'selected-path row';
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = 'Retirer le lien';
+    remove.textContent = biomeText("Retirer le lien");
     remove.onclick = () => setEntryFileDraft(entryFileDraft.filter(item => item !== path));
     row.append(path, remove);
     box.append(row);
@@ -447,7 +471,7 @@ function entryFileCard(link, entries, showContext) {
   path.textContent = link.location;
   const open = document.createElement('button');
   open.type = 'button';
-  open.textContent = 'Afficher dans l’Explorateur';
+  open.textContent = biomeText("Afficher dans l’Explorateur");
   const error = document.createElement('small');
   error.setAttribute('role', 'status');
   open.onclick = async () => {
@@ -504,8 +528,8 @@ function renderTagFilter() {
       if (!tags.has(key)) tags.set(key, label);
     }
   }
-  filter.replaceChildren(new Option('Tous les tags', ''));
-  for (const [key, label] of [...tags].sort((a, b) => a[1].localeCompare(b[1], 'fr'))) {
+  filter.replaceChildren(new Option(biomeText("Tous les tags"), ''));
+  for (const [key, label] of [...tags].sort((a, b) => a[1].localeCompare(b[1], document.documentElement.lang))) {
     filter.add(new Option(label, key));
   }
   filter.value = tags.has(selected) ? selected : '';
@@ -525,7 +549,7 @@ function entryTags(tags) {
     button.type = 'button';
     button.className = 'entry-tag';
     button.dataset.tone = ['cyan', 'blue', 'violet', 'green', 'amber', 'pink'][hash % 6];
-    button.dataset.tooltip = 'Filtrer le cahier sur ce tag';
+    button.dataset.tooltip = biomeText("Filtrer le cahier sur ce tag");
     button.textContent = label;
     button.setAttribute('aria-pressed', String(q('#notebook-tag').value === key));
     button.onclick = () => {
@@ -694,7 +718,7 @@ function readNoteEditor() {
     ? {text: originalNote.text, body_format: originalNote.body_format}
     : {text: formatted ? clean.innerHTML : plain, body_format: formatted ? 'rich' : 'plain'};
   if (!plain || Array.from(note.text).length > 50000) {
-    noteError(plain ? 'La note dépasse la limite de 50 000 caractères.' : 'Saisissez le texte de la note.');
+    noteError(plain ? 'La note dépasse la limite de 50 000 caractères.' : biomeText("Saisissez le texte de la note."));
     noteEditor.focus();
     return null;
   }
@@ -793,9 +817,9 @@ function renderProjectGuide() {
   q('#guide-project-status').textContent = statusNames[status] || status;
   q('#guide-project-status').dataset.status = status;
   const step = data.project.framing?.next_step;
-  q('#next-step-value').textContent = step || 'Aucune prochaine étape définie.';
+  q('#next-step-value').textContent = step || biomeText("Aucune prochaine étape définie.");
   q('#next-step-value').classList.toggle('muted', !step);
-  q('#next-step-edit').textContent = step ? 'Modifier l’étape' : 'Définir une étape';
+  q('#next-step-edit').textContent = step ? biomeText("Modifier l’étape") : biomeText("Définir une étape");
   renderPinnedNotes();
 }
 
@@ -853,7 +877,7 @@ q('#next-step-form').onsubmit = event => {
     renderFraming();
     renderProjectGuide();
     closeNextStep();
-    guideFeedback('#next-step-feedback', 'Cadrage mis à jour.');
+    guideFeedback('#next-step-feedback', biomeText("Cadrage mis à jour."));
   });
 };
 
@@ -877,7 +901,7 @@ function renderPinnedNotes() {
   if (!data.pinned_notes?.length) {
     const empty = document.createElement('p');
     empty.className = 'muted';
-    empty.textContent = 'Gardez ici les informations à retrouver en rouvrant le projet.';
+    empty.textContent = biomeText("Gardez ici les informations à retrouver en rouvrant le projet.");
     box.append(empty);
     return;
   }
@@ -891,7 +915,7 @@ function renderPinnedNotes() {
     actions.className = 'row';
     const edit = document.createElement('button');
     edit.type = 'button';
-    edit.textContent = 'Modifier';
+    edit.textContent = biomeText("Modifier");
     edit.onclick = () => openPin(note);
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -907,7 +931,7 @@ function renderPinnedNotes() {
           renderPinnedNotes();
           if (pinDraft?.id === note.id && !q('#pin-form').hidden) closePin();
           else q('#pin-add').focus();
-          guideFeedback('#pin-feedback', 'Note retirée.');
+          guideFeedback('#pin-feedback', biomeText("Note retirée."));
         });
       };
     };
@@ -933,7 +957,7 @@ q('#pin-form').onsubmit = event => {
     data.pinned_notes = notes;
     renderPinnedNotes();
     closePin();
-    guideFeedback('#pin-feedback', 'Note épinglée.');
+    guideFeedback('#pin-feedback', biomeText("Note épinglée."));
   });
 };
 
@@ -941,131 +965,131 @@ q('#pin-form').onsubmit = event => {
 (() => {
   'use strict';
   const descriptions = {
-    'nav-projects': 'Retrouver les projets du catalogue et reprendre un cahier.',
-    'open-directory': 'Gérer les contacts, les groupes et les catégories proposés dans les projets.',
-    'open-report': 'Consulter les heures et les projets sur une période, puis exporter le bilan.',
-    'open-maintenance': 'Ouvrir ou créer un catalogue, sauvegarder, restaurer et vérifier les accès.',
-    'open-settings': 'Changer le thème et consulter la version de BIOME.',
-    'context-help': 'Afficher les repères et les actions propres à cet écran.',
-    'new-project': 'Ouvrir le formulaire de création : titre, contact et demande initiale.',
-    'request-import-preview': 'Lire les champs explicitement nommés dans le message et préremplir les champs vides. À vérifier avant création.',
-    'request-import-clear': 'Retirer le message préparé de cette création, avant son enregistrement.',
-    'new-originals-pick': 'Sélectionner le dossier des images originales. Son contenu ne sera pas copié.',
-    'new-originals-clear': 'Retirer ce choix de dossier du formulaire. Les images restent à leur place.',
-    'create-project': 'Créer le dossier documentaire avec la demande, puis ouvrir le cahier du projet.',
-    'cancel-project': 'Fermer le formulaire de création sans créer de projet.',
-    'refresh-projects': 'Relire le catalogue pour afficher les projets et leurs dernières informations.',
-    'back-directory': 'Revenir à la liste des projets du catalogue.',
-    'directory-save': 'Enregistrer le contact ou le groupe saisi dans l’annuaire.',
-    'directory-cancel': 'Quitter la modification de cette fiche sans enregistrer les changements saisis.',
-    'vocabulary-save': 'Enregistrer cette valeur dans la liste de catégories sélectionnée.',
-    'vocabulary-cancel': 'Quitter la modification de la catégorie sans enregistrer les changements saisis.',
-    'back-report': 'Revenir à la liste des projets.',
-    'refresh-report': 'Recalculer le bilan pour la période et les filtres actuellement sélectionnés.',
-    'back-projects': 'Revenir au catalogue sans supprimer le projet ouvert.',
-    'reload': 'Recharger le projet depuis son dossier. Enregistrez vos modifications en cours avant de continuer.',
-    'edit-info': 'Corriger le titre, le contact, le groupe ou les dates du projet.',
-    'edit-framing': 'Définir l’objectif, le livrable, le statut, l’intervention et les catégories scientifiques.',
-    'delete-project': 'Préparer le retrait du projet vers la corbeille BIOME. Une confirmation sera demandée.',
-    'info-date-suggest': 'Proposer une date à partir des informations disponibles ; vérifiez-la avant d’enregistrer.',
-    'info-save': 'Enregistrer les informations corrigées dans le dossier du projet.',
-    'info-cancel': 'Fermer les informations sans enregistrer les changements saisis.',
-    'framing-save': 'Enregistrer le cadrage et actualiser la synthèse du projet.',
-    'framing-cancel': 'Fermer le cadrage sans enregistrer les changements saisis.',
-    'tab-notebook': 'Consulter les notes, les essais et les échanges ; saisir le temps de travail.',
-    'tab-files': 'Retrouver les pièces jointes, les données copiées et les emplacements externes.',
-    'tab-deliveries': 'Préparer une archive versionnée et retrouver les livraisons déjà produites.',
-    'manual-time-cancel': 'Fermer la saisie autonome sans enregistrer la durée.',
-    'compose': 'Ajouter une note, un essai, une réunion, un échange ou une décision au cahier.',
-    'import-open': 'Préparer une entrée à partir d’un message Outlook, d’un email ou d’un texte.',
-    'clear-search': 'Effacer la recherche et les filtres pour afficher tout le cahier.',
-    'import-preview': 'Lire le message sélectionné et préparer une entrée à relire avant enregistrement.',
-    'import-cancel': 'Fermer la préparation de l’échange sans l’ajouter au cahier.',
-    'conflict-reload': 'Reprendre la version enregistrée sur disque ; votre variante reste conservée dans les fichiers de conflit.',
-    'conflict-save': 'Remplacer la version sur disque par votre correction, après comparaison. La version remplacée est conservée dans l’historique.',
-    'save': 'Enregistrer le texte, la date, le temps renseigné et les pièces jointes de cette entrée.',
-    'cancel': 'Fermer l’éditeur sans enregistrer les changements en cours.',
-    'data-folder-create-open': 'Préparer un nouveau dossier de données séparé du catalogue.',
-    'data-folder-link': 'Choisir un dossier existant comme emplacement des données, sans le déplacer ni le copier.',
-    'data-folder-parent-pick': 'Choisir l’emplacement où créer le dossier de données du projet.',
-    'data-folder-create': 'Créer le dossier de données à l’emplacement préparé, puis le lier à ce projet.',
-    'data-folder-cancel': 'Annuler la préparation du nouveau dossier de données.',
-    'receive-open': 'Préparer la copie d’originaux reçus vers un stockage durable, avec un reçu de vérification.',
-    'receive-file': 'Sélectionner un fichier source à copier. La copie ne commence pas encore.',
-    'receive-folder': 'Sélectionner un dossier source à copier. La copie ne commence pas encore.',
-    'receive-destination-pick': 'Choisir le stockage durable où copier les originaux sélectionnés.',
-    'receive-preview': 'Calculer le nombre de fichiers, le volume et la destination avant de copier.',
-    'receive-save': 'Copier les originaux, vérifier les empreintes et conserver le reçu. Les sources restent intactes.',
-    'receive-cancel': 'Fermer la préparation de réception sans lancer une nouvelle copie.',
-    'add-dataset': 'Ajouter ou corriger une référence vers un fichier ou un dossier externe.',
-    'pick-file': 'Sélectionner un fichier externe à référencer. Son contenu ne sera pas copié.',
-    'pick-folder': 'Sélectionner un dossier externe à référencer. Son contenu ne sera pas copié.',
-    'dataset-save': 'Enregistrer le libellé, la catégorie et l’emplacement de cette référence.',
-    'dataset-cancel': 'Fermer la référence sans enregistrer les changements saisis.',
-    'new-delivery': 'Choisir les fichiers à figer dans une nouvelle archive ZIP versionnée.',
-    'catalogue-new': 'Préparer une nouvelle collection de projets dans un nouveau dossier.',
-    'workspace-choose': 'Ouvrir un catalogue documentaire existant sans déplacer les projets.',
-    'catalogue-parent-pick': 'Choisir l’emplacement parent du nouveau catalogue.',
-    'catalogue-create': 'Créer le nouveau catalogue, puis l’utiliser comme collection active.',
-    'catalogue-create-cancel': 'Fermer la création sans créer de catalogue.',
-    'workspace-apply': 'Afficher les projets du dossier sélectionné, sans déplacer le catalogue précédent.',
-    'workspace-cancel': 'Conserver le catalogue actuel et annuler ce changement.',
-    'relocate-pick': 'Choisir où copier le catalogue documentaire. Aucune copie ne commence encore.',
-    'relocate-run': 'Copier le catalogue, vérifier la copie puis l’utiliser. Le catalogue source est conservé.',
-    'demo-pick': 'Choisir l’emplacement du catalogue fictif de démonstration.',
-    'demo-install': 'Installer les projets fictifs dans un catalogue séparé et l’ouvrir. Votre catalogue actuel reste dans les récents.',
-    'run-diagnostics': 'Vérifier la structure des projets et l’accès actuel aux fichiers ou dossiers liés.',
-    'trash-reload': 'Relire les projets retirés du catalogue et conservés dans la corbeille BIOME.',
-    'backup-pick': 'Choisir où enregistrer l’archive de sauvegarde documentaire.',
-    'backup-create': 'Créer et vérifier un ZIP du catalogue et des fichiers internes. Les données externes ne sont pas copiées.',
-    'restore-pick-file': 'Choisir l’archive ZIP à vérifier puis à restaurer.',
-    'restore-pick-folder': 'Choisir le dossier parent d’une nouvelle restauration, sans modifier le catalogue actif.',
-    'restore-create': 'Vérifier l’archive et restaurer ses fichiers dans un nouveau dossier.',
-    'restore-open': 'Utiliser le catalogue qui vient d’être restauré, à la place de la collection affichée.',
-    'delete-project-confirm': 'Déplacer le dossier documentaire vers la corbeille BIOME. Les données externes restent à leur place.',
-    'delete-project-cancel': 'Garder le projet dans le catalogue et fermer cette confirmation.',
-    'close-image': 'Fermer l’aperçu et revenir aux pièces jointes.',
-    'page-help-close': 'Fermer l’aide et retrouver votre écran, avec vos champs en cours de saisie.',
-    'ds-clear': 'Retirer tous les éléments de la sélection de livraison, sans supprimer leurs fichiers.',
-    'ds-review-button': 'Passer au récapitulatif pour vérifier les fichiers et les données externes avant de produire le ZIP.',
-    'ds-back': 'Revenir à la sélection en conservant les fichiers déjà choisis.',
-    'ds-create': 'Produire une nouvelle archive versionnée à partir de la sélection vérifiée.',
-    'ds-image-close': 'Fermer l’aperçu de l’image et revenir à la sélection.',
-    'ds-rename-open': 'Modifier le libellé affiché pour ce fichier dans la livraison, sans renommer le fichier source.',
-    'ds-rename-save': 'Conserver ce libellé pour la livraison en cours de préparation.',
-    'ds-rename-cancel': 'Fermer la correction du libellé sans enregistrer la nouvelle saisie.',
-    'ds-preview-select': 'Ajouter ou retirer ce fichier de la sélection de livraison.',
-    'ds-expand': 'Afficher l’image en grand pour vérifier son contenu.',
-    'stop-biome': 'Arrêter le serveur local BIOME. Enregistrez votre travail avant de quitter.'
+    'nav-projects': biomeText("Retrouver les projets du catalogue et reprendre un cahier."),
+    'open-directory': biomeText("Gérer les contacts, les groupes et les catégories proposés dans les projets."),
+    'open-report': biomeText("Consulter les heures et les projets sur une période, puis exporter le bilan."),
+    'open-maintenance': biomeText("Ouvrir ou créer un catalogue, sauvegarder, restaurer et vérifier les accès."),
+    'open-settings': biomeText("Changer le thème et consulter la version de BIOME."),
+    'context-help': biomeText("Afficher les repères et les actions propres à cet écran."),
+    'new-project': biomeText("Ouvrir le formulaire de création : titre, contact et demande initiale."),
+    'request-import-preview': biomeText("Lire les champs explicitement nommés dans le message et préremplir les champs vides. À vérifier avant création."),
+    'request-import-clear': biomeText("Retirer le message préparé de cette création, avant son enregistrement."),
+    'new-originals-pick': biomeText("Sélectionner le dossier des images originales. Son contenu ne sera pas copié."),
+    'new-originals-clear': biomeText("Retirer ce choix de dossier du formulaire. Les images restent à leur place."),
+    'create-project': biomeText("Créer le dossier documentaire avec la demande, puis ouvrir le cahier du projet."),
+    'cancel-project': biomeText("Fermer le formulaire de création sans créer de projet."),
+    'refresh-projects': biomeText("Relire le catalogue pour afficher les projets et leurs dernières informations."),
+    'back-directory': biomeText("Revenir à la liste des projets du catalogue."),
+    'directory-save': biomeText("Enregistrer le contact ou le groupe saisi dans l’annuaire."),
+    'directory-cancel': biomeText("Quitter la modification de cette fiche sans enregistrer les changements saisis."),
+    'vocabulary-save': biomeText("Enregistrer cette valeur dans la liste de catégories sélectionnée."),
+    'vocabulary-cancel': biomeText("Quitter la modification de la catégorie sans enregistrer les changements saisis."),
+    'back-report': biomeText("Revenir à la liste des projets."),
+    'refresh-report': biomeText("Recalculer le bilan pour la période et les filtres actuellement sélectionnés."),
+    'back-projects': biomeText("Revenir au catalogue sans supprimer le projet ouvert."),
+    'reload': biomeText("Recharger le projet depuis son dossier. Enregistrez vos modifications en cours avant de continuer."),
+    'edit-info': biomeText("Corriger le titre, le contact, le groupe ou les dates du projet."),
+    'edit-framing': biomeText("Définir l’objectif, le livrable, le statut, l’intervention et les catégories scientifiques."),
+    'delete-project': biomeText("Préparer le retrait du projet vers la corbeille BIOME. Une confirmation sera demandée."),
+    'info-date-suggest': biomeText("Proposer une date à partir des informations disponibles ; vérifiez-la avant d’enregistrer."),
+    'info-save': biomeText("Enregistrer les informations corrigées dans le dossier du projet."),
+    'info-cancel': biomeText("Fermer les informations sans enregistrer les changements saisis."),
+    'framing-save': biomeText("Enregistrer le cadrage et actualiser la synthèse du projet."),
+    'framing-cancel': biomeText("Fermer le cadrage sans enregistrer les changements saisis."),
+    'tab-notebook': biomeText("Consulter les notes, les essais et les échanges ; saisir le temps de travail."),
+    'tab-files': biomeText("Retrouver les pièces jointes, les données copiées et les emplacements externes."),
+    'tab-deliveries': biomeText("Préparer une archive versionnée et retrouver les livraisons déjà produites."),
+    'manual-time-cancel': biomeText("Fermer la saisie autonome sans enregistrer la durée."),
+    'compose': biomeText("Ajouter une note, un essai, une réunion, un échange ou une décision au cahier."),
+    'import-open': biomeText("Préparer une entrée à partir d’un message Outlook, d’un email ou d’un texte."),
+    'clear-search': biomeText("Effacer la recherche et les filtres pour afficher tout le cahier."),
+    'import-preview': biomeText("Lire le message sélectionné et préparer une entrée à relire avant enregistrement."),
+    'import-cancel': biomeText("Fermer la préparation de l’échange sans l’ajouter au cahier."),
+    'conflict-reload': biomeText("Reprendre la version enregistrée sur disque ; votre variante reste conservée dans les fichiers de conflit."),
+    'conflict-save': biomeText("Remplacer la version sur disque par votre correction, après comparaison. La version remplacée est conservée dans l’historique."),
+    'save': biomeText("Enregistrer le texte, la date, le temps renseigné et les pièces jointes de cette entrée."),
+    'cancel': biomeText("Fermer l’éditeur sans enregistrer les changements en cours."),
+    'data-folder-create-open': biomeText("Préparer un nouveau dossier de données séparé du catalogue."),
+    'data-folder-link': biomeText("Choisir un dossier existant comme emplacement des données, sans le déplacer ni le copier."),
+    'data-folder-parent-pick': biomeText("Choisir l’emplacement où créer le dossier de données du projet."),
+    'data-folder-create': biomeText("Créer le dossier de données à l’emplacement préparé, puis le lier à ce projet."),
+    'data-folder-cancel': biomeText("Annuler la préparation du nouveau dossier de données."),
+    'receive-open': biomeText("Préparer la copie d’originaux reçus vers un stockage durable, avec un reçu de vérification."),
+    'receive-file': biomeText("Sélectionner un fichier source à copier. La copie ne commence pas encore."),
+    'receive-folder': biomeText("Sélectionner un dossier source à copier. La copie ne commence pas encore."),
+    'receive-destination-pick': biomeText("Choisir le stockage durable où copier les originaux sélectionnés."),
+    'receive-preview': biomeText("Calculer le nombre de fichiers, le volume et la destination avant de copier."),
+    'receive-save': biomeText("Copier les originaux, vérifier les empreintes et conserver le reçu. Les sources restent intactes."),
+    'receive-cancel': biomeText("Fermer la préparation de réception sans lancer une nouvelle copie."),
+    'add-dataset': biomeText("Ajouter ou corriger une référence vers un fichier ou un dossier externe."),
+    'pick-file': biomeText("Sélectionner un fichier externe à référencer. Son contenu ne sera pas copié."),
+    'pick-folder': biomeText("Sélectionner un dossier externe à référencer. Son contenu ne sera pas copié."),
+    'dataset-save': biomeText("Enregistrer le libellé, la catégorie et l’emplacement de cette référence."),
+    'dataset-cancel': biomeText("Fermer la référence sans enregistrer les changements saisis."),
+    'new-delivery': biomeText("Choisir les fichiers à figer dans une nouvelle archive ZIP versionnée."),
+    'catalogue-new': biomeText("Préparer une nouvelle collection de projets dans un nouveau dossier."),
+    'workspace-choose': biomeText("Ouvrir un catalogue documentaire existant sans déplacer les projets."),
+    'catalogue-parent-pick': biomeText("Choisir l’emplacement parent du nouveau catalogue."),
+    'catalogue-create': biomeText("Créer le nouveau catalogue, puis l’utiliser comme collection active."),
+    'catalogue-create-cancel': biomeText("Fermer la création sans créer de catalogue."),
+    'workspace-apply': biomeText("Afficher les projets du dossier sélectionné, sans déplacer le catalogue précédent."),
+    'workspace-cancel': biomeText("Conserver le catalogue actuel et annuler ce changement."),
+    'relocate-pick': biomeText("Choisir où copier le catalogue documentaire. Aucune copie ne commence encore."),
+    'relocate-run': biomeText("Copier le catalogue, vérifier la copie puis l’utiliser. Le catalogue source est conservé."),
+    'demo-pick': biomeText("Choisir l’emplacement du catalogue fictif de démonstration."),
+    'demo-install': biomeText("Installer les projets fictifs dans un catalogue séparé et l’ouvrir. Votre catalogue actuel reste dans les récents."),
+    'run-diagnostics': biomeText("Vérifier la structure des projets et l’accès actuel aux fichiers ou dossiers liés."),
+    'trash-reload': biomeText("Relire les projets retirés du catalogue et conservés dans la corbeille BIOME."),
+    'backup-pick': biomeText("Choisir où enregistrer l’archive de sauvegarde documentaire."),
+    'backup-create': biomeText("Créer et vérifier un ZIP du catalogue et des fichiers internes. Les données externes ne sont pas copiées."),
+    'restore-pick-file': biomeText("Choisir l’archive ZIP à vérifier puis à restaurer."),
+    'restore-pick-folder': biomeText("Choisir le dossier parent d’une nouvelle restauration, sans modifier le catalogue actif."),
+    'restore-create': biomeText("Vérifier l’archive et restaurer ses fichiers dans un nouveau dossier."),
+    'restore-open': biomeText("Utiliser le catalogue qui vient d’être restauré, à la place de la collection affichée."),
+    'delete-project-confirm': biomeText("Déplacer le dossier documentaire vers la corbeille BIOME. Les données externes restent à leur place."),
+    'delete-project-cancel': biomeText("Garder le projet dans le catalogue et fermer cette confirmation."),
+    'close-image': biomeText("Fermer l’aperçu et revenir aux pièces jointes."),
+    'page-help-close': biomeText("Fermer l’aide et retrouver votre écran, avec vos champs en cours de saisie."),
+    'ds-clear': biomeText("Retirer tous les éléments de la sélection de livraison, sans supprimer leurs fichiers."),
+    'ds-review-button': biomeText("Passer au récapitulatif pour vérifier les fichiers et les données externes avant de produire le ZIP."),
+    'ds-back': biomeText("Revenir à la sélection en conservant les fichiers déjà choisis."),
+    'ds-create': biomeText("Produire une nouvelle archive versionnée à partir de la sélection vérifiée."),
+    'ds-image-close': biomeText("Fermer l’aperçu de l’image et revenir à la sélection."),
+    'ds-rename-open': biomeText("Modifier le libellé affiché pour ce fichier dans la livraison, sans renommer le fichier source."),
+    'ds-rename-save': biomeText("Conserver ce libellé pour la livraison en cours de préparation."),
+    'ds-rename-cancel': biomeText("Fermer la correction du libellé sans enregistrer la nouvelle saisie."),
+    'ds-preview-select': biomeText("Ajouter ou retirer ce fichier de la sélection de livraison."),
+    'ds-expand': biomeText("Afficher l’image en grand pour vérifier son contenu."),
+    'stop-biome': biomeText("Arrêter le serveur local BIOME. Enregistrez votre travail avant de quitter.")
   };
   const screens = {
-    projects: {title:'Retrouver et commencer un projet', intro:'Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet.', actions:[['Nouveau projet','Renseignez un titre, un contact et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.'],['Recherche + statut','Cherchez dans le titre, le contact ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.'],['Titre d’un projet','Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.']],note:'Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.'},
-    accounting:{title:'Temps autonome et participation au bilan',intro:'Les durées s’ajoutent à celles du cahier. Le périmètre du bilan est un choix indépendant : exclure un projet ne supprime aucune saisie.',actions:[['Exclure ce projet','Cochez puis enregistrez pour le retirer de tous les bilans et exports, pour toutes les périodes. Décochez et enregistrez pour le réintégrer.'],['Saisir du temps','Choisissez une date et une durée sans créer de note. Une estimation historique peut cumuler plusieurs journées ; la date choisie détermine sa place dans le bilan.'],['Corriger / retirer','Modifiez les durées autonomes depuis leur tableau. Pour une durée liée à une note, utilisez Voir l’entrée. L’historique des corrections reste conservé.']],note:'Ne ressaisissez pas un total qui inclut déjà les séances du cahier. Une durée absente reste inconnue ; un zéro saisi est une donnée explicite. Les estimations restent identifiables dans les bilans.'},
-    create:{title:'Créer le dossier du projet',intro:'Trois informations suffisent pour commencer : titre, contact et demande initiale. Le cadrage pourra être complété ensuite.',actions:[['Importer une demande','Les champs explicitement nommés d’un message peuvent préremplir les champs vides. Vérifiez toujours les valeurs proposées.'],['Dossier des originaux','Lie l’emplacement des images sans les copier. Ce choix peut attendre si les images ne sont pas encore disponibles.'],['Créer et ouvrir','Crée le dossier documentaire et conserve la demande dans le nouveau cahier.']],note:'L’email et le groupe sont facultatifs. Un mail libre ne permet pas de déduire automatiquement toutes les coordonnées.'},
-    notebook:{title:'Tenir le cahier du projet',intro:'Retrouvez les événements passés dans le cahier et ce qu’il reste à faire dans les repères du projet.',actions:[['Ajouter une entrée','Notez un événement daté avec, si utile, sa durée en heures et minutes.'],['Importer un échange','Prépare une entrée à partir d’un message ou d’un texte. Relisez le contenu avant de l’enregistrer.'],['Filtrer par tag','Cliquez sur une pastille pour retrouver les entrées qui portent ce tag. « Effacer » remet à zéro la recherche et les filtres.'],['Prochaine étape et notes épinglées','La prochaine étape reprend le champ du cadrage. Épinglez les informations à garder sous les yeux quand vous revenez sur le projet.']],note:'Les durées renseignées alimentent le bilan à la date de la séance. Laissez les deux champs vides si la durée est inconnue.'},
-    exchange:{title:'Conserver un échange dans le cahier',intro:'Importez un message Outlook, un email ou un texte pour préparer une entrée relisible et datée.',actions:[['Choisir le message','Sélectionnez le fichier ou collez le texte reçu.'],['Préparer l’entrée','Lit le contenu et le place dans l’éditeur, pour vérifier le texte, le type et la date.'],['Enregistrer ensuite','La préparation seule ne crée pas d’entrée. Relisez et enregistrez depuis l’éditeur du cahier.']],note:'Le message original peut contenir des informations personnelles. Vérifiez le texte et les pièces jointes avant de les conserver dans le projet.'},
-    entry:{title:'Enregistrer une entrée du cahier',intro:'Cette entrée décrit un événement précis. Sa date détermine la période à laquelle le temps de travail est comptabilisé.',actions:[['Mettre en forme','Utilisez la barre au-dessus de la note. La mise en forme s’affiche directement pendant la saisie.'],['Heures et minutes','Saisissez le temps humain estimé. Laissez les deux champs vides si la durée est inconnue.'],['Tags et pièces jointes','Séparez les tags par des virgules. Les fichiers sélectionnés seront copiés dans le dossier documentaire lors de l’enregistrement.']],note:'Enregistrer conserve le texte et les métadonnées. Si la note a changé depuis son ouverture, BIOME présente les deux versions pour comparaison.'},
-    files:{title:'Distinguer fichiers et données',intro:'Une pièce jointe est conservée dans le projet. Une référence indique où trouver des données externes, sans en copier le contenu.',actions:[['Dossier de données','Crée ou lie le dossier séparé contenant les images du projet. Lier un dossier ne le déplace pas.'],['Recevoir les originaux','Prépare une copie des fichiers reçus. Vérifiez source, destination et volume avant de copier ; les sources restent intactes.'],['Ajouter des données','Enregistre une référence et sa catégorie. Pour conserver une copie, utilisez la réception ou une pièce jointe du cahier.']],note:'La sauvegarde du catalogue inclut les fichiers internes. Les données conservées sur un autre stockage doivent être sauvegardées séparément.'},
-    receive:{title:'Préparer une copie vérifiée',intro:'La réception conserve les originaux sur le stockage choisi, avec un reçu permettant de retrouver les fichiers copiés.',actions:[['Source','Sélectionnez le fichier ou dossier reçu. La source n’est pas supprimée.'],['Destination','Choisissez l’emplacement durable. « Préparer la réception » affiche le nombre de fichiers et le volume à copier.'],['Copier et conserver','Lance la copie puis vérifie les empreintes. Attendez le résultat avant de considérer les données comme reçues.']],note:'Une référence externe n’est pas une copie de sécurité. Les originaux qui restent hors du catalogue demandent une sauvegarde distincte.'},
-    dataset:{title:'Ajouter une référence externe',intro:'Cette fiche décrit un emplacement ; elle ne transfère pas les données dans BIOME.',actions:[['Fichier ou dossier','Choisissez un emplacement accessible depuis cet ordinateur.'],['Libellé et catégorie','Expliquez le rôle des données pour les retrouver dans le tableau.'],['Enregistrer','Conserve la référence dans le projet. Les fichiers sources restent à leur emplacement actuel.']],note:'Sur un stockage réseau, l’accès peut dépendre du VPN et des droits. Une référence enregistrée ne garantit pas que le stockage sera disponible plus tard.'},
-    datafolder:{title:'Créer un dossier de données',intro:'Ce dossier est destiné aux images et aux résultats volumineux, séparément du catalogue documentaire.',actions:[['Dossier parent','Choisissez le stockage qui accueillera le dossier de données.'],['Préparation','Vérifiez le nom et le chemin proposés avant de créer le dossier.'],['Créer et lier','Crée le dossier puis enregistre son emplacement dans ce projet.']],note:'Cette opération ne déplace pas automatiquement les images déjà présentes ailleurs. Utilisez la réception des originaux pour copier les fichiers reçus.'},
-    deliveries:{title:'Figer une version à transmettre',intro:'Une livraison conserve une sélection précise de fichiers dans une archive versionnée. Les corrections ultérieures du cahier ne la réécrivent pas.',actions:[['Préparer une livraison','Ouvre la sélection des fichiers à inclure. Filtrez les éléments, puis vérifiez la sélection conservée.'],['Données externes','Leur inclusion est facultative. Le volume peut être important ; vérifiez les emplacements et les fichiers sélectionnés.'],['Archive produite','Le ZIP contient les fichiers choisis, une synthèse, un manifeste et des empreintes de contrôle.']],note:'Pour transmettre des fichiers corrigés, produisez une nouvelle livraison. La précédente reste une trace de ce qui a été livré à cette date.'},
-    framing:{title:'Définir le travail attendu',intro:'Le cadrage relie la demande aux prochaines étapes. Il peut être complété au fil des échanges, sans remplir tous les champs dès le départ.',actions:[['Objectif et livrable','Décrivez la question à traiter et ce qui devra être remis.'],['Statut et prochaine étape','Indiquez où en est le projet et ce qui doit suivre. Le statut est un choix enregistré, pas une estimation automatique.'],['Intervention et catégories','Précisent le type de travail, les logiciels, les modalités et les thématiques utilisés pour les filtres et le bilan.']],note:'Enregistrer actualise la synthèse du projet. Les catégories scientifiques comptent des projets dans le bilan ; elles ne répartissent pas automatiquement les heures entre catégories.'},
-    info:{title:'Corriger les informations du projet',intro:'Ces champs identifient le projet et ses interlocuteurs. Ils sont distincts du cadrage scientifique et des séances de travail.',actions:[['Titre et contact','Corrigez les informations affichées dans le catalogue et l’en-tête du projet.'],['Groupe et email','Complétez les coordonnées si elles sont connues.'],['Dates du projet','Vérifiez les dates proposées avant d’enregistrer ; elles ne remplacent pas les dates des séances du cahier.']],note:'Les heures du bilan restent calculées aux dates des séances. Modifier une date de projet ne déplace pas toutes ses heures vers cette date.'},
-    contacts:{title:'Maintenir l’annuaire et les catégories',intro:'Les contacts et groupes sont proposés lors de la création et de la correction des projets. Ce ne sont pas des comptes d’accès à BIOME.',actions:[['Ajouter / modifier','Crée ou corrige une fiche de contact ou de groupe. Les corrections sont historisées.'],['Supprimer','Prépare le retrait d’une fiche. Si des projets l’utilisent, l’écran demande de traiter leur réattribution.'],['Catégories','Gérez les valeurs proposées pour les logiciels, les modalités et les thématiques. Une valeur masquée n’est plus proposée.']],note:'Vérifiez la fiche existante avant d’en créer une autre avec un nom proche. Les catégories décrivent les projets, pas des résultats de mesure.'},
-    report:{title:'Lire le bilan d’activité',intro:'Le bilan retient les projets avec une activité dans la période et non exclus volontairement. Les données manquantes sont écartées du seul calcul concerné.',actions:[['Période et filtres','Choisissez l’intervalle à analyser, puis actualisez le bilan.'],['Heures et répartition','Le temps vient des minutes saisies dans le cahier, à la date de chaque séance. Groupes et interventions répartissent ce temps.'],['Catégories et export','Logiciels, modalités et thématiques comptent des projets. Les tableaux détaillent les valeurs ; l’export conserve la période et les données.']],note:'Le bloc Périmètre distingue les projets exclus, les durées inconnues et les zéros saisis. Les estimations sont identifiées. Pour exclure un projet atypique ou le réintégrer, ouvrez son volet Temps & bilan.'},
-    catalogue:{title:'Gérer la collection documentaire',intro:'Le catalogue contient les dossiers des projets et les listes communes. Les images originales peuvent rester sur un autre stockage.',actions:[['Créer / ouvrir','Change la collection affichée. Les catalogues récents permettent de retrouver les emplacements précédents.'],['Sauvegarder / restaurer','La sauvegarde copie les fichiers internes dans un ZIP vérifié. La restauration crée un nouveau dossier, puis propose de l’utiliser.'],['Diagnostic et corbeille','Vérifiez la structure et les accès ; retrouvez les projets retirés dans la corbeille BIOME.']],note:'Les références externes sont conservées dans la sauvegarde, mais pas les données auxquelles elles mènent. Un accès réussi ne certifie pas l’intégrité scientifique des images.'}
+    projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un contact et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, le contact ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},
+    accounting:{title:biomeText("Temps autonome et participation au bilan"),intro:biomeText("Les durées s’ajoutent à celles du cahier. Le périmètre du bilan est un choix indépendant : exclure un projet ne supprime aucune saisie."),actions:[[biomeText("Exclure ce projet"),biomeText("Cochez puis enregistrez pour le retirer de tous les bilans et exports, pour toutes les périodes. Décochez et enregistrez pour le réintégrer.")],[biomeText("Saisir du temps"),biomeText("Choisissez une date et une durée sans créer de note. Une estimation historique peut cumuler plusieurs journées ; la date choisie détermine sa place dans le bilan.")],['Corriger / retirer',biomeText("Modifiez les durées autonomes depuis leur tableau. Pour une durée liée à une note, utilisez Voir l’entrée. L’historique des corrections reste conservé.")]],note:biomeText("Ne ressaisissez pas un total qui inclut déjà les séances du cahier. Une durée absente reste inconnue ; un zéro saisi est une donnée explicite. Les estimations restent identifiables dans les bilans.")},
+    create:{title:biomeText("Créer le dossier du projet"),intro:biomeText("Trois informations suffisent pour commencer : titre, contact et demande initiale. Le cadrage pourra être complété ensuite."),actions:[[biomeText("Importer une demande"),biomeText("Les champs explicitement nommés d’un message peuvent préremplir les champs vides. Vérifiez toujours les valeurs proposées.")],[biomeText("Dossier des originaux"),biomeText("Lie l’emplacement des images sans les copier. Ce choix peut attendre si les images ne sont pas encore disponibles.")],[biomeText("Créer et ouvrir"),biomeText("Crée le dossier documentaire et conserve la demande dans le nouveau cahier.")]],note:biomeText("L’email et le groupe sont facultatifs. Un mail libre ne permet pas de déduire automatiquement toutes les coordonnées.")},
+    notebook:{title:biomeText("Tenir le cahier du projet"),intro:biomeText("Retrouvez les événements passés dans le cahier et ce qu’il reste à faire dans les repères du projet."),actions:[[biomeText("Ajouter une entrée"),biomeText("Notez un événement daté avec, si utile, sa durée en heures et minutes.")],[biomeText("Importer un échange"),biomeText("Prépare une entrée à partir d’un message ou d’un texte. Relisez le contenu avant de l’enregistrer.")],[biomeText("Filtrer par tag"),biomeText("Cliquez sur une pastille pour retrouver les entrées qui portent ce tag. « Effacer » remet à zéro la recherche et les filtres.")],[biomeText("Prochaine étape et notes épinglées"),biomeText("La prochaine étape reprend le champ du cadrage. Épinglez les informations à garder sous les yeux quand vous revenez sur le projet.")]],note:biomeText("Les durées renseignées alimentent le bilan à la date de la séance. Laissez les deux champs vides si la durée est inconnue.")},
+    exchange:{title:biomeText("Conserver un échange dans le cahier"),intro:biomeText("Importez un message Outlook, un email ou un texte pour préparer une entrée relisible et datée."),actions:[[biomeText("Choisir le message"),biomeText("Sélectionnez le fichier ou collez le texte reçu.")],[biomeText("Préparer l’entrée"),biomeText("Lit le contenu et le place dans l’éditeur, pour vérifier le texte, le type et la date.")],[biomeText("Enregistrer ensuite"),biomeText("La préparation seule ne crée pas d’entrée. Relisez et enregistrez depuis l’éditeur du cahier.")]],note:biomeText("Le message original peut contenir des informations personnelles. Vérifiez le texte et les pièces jointes avant de les conserver dans le projet.")},
+    entry:{title:biomeText("Enregistrer une entrée du cahier"),intro:biomeText("Cette entrée décrit un événement précis. Sa date détermine la période à laquelle le temps de travail est comptabilisé."),actions:[[biomeText("Mettre en forme"),biomeText("Utilisez la barre au-dessus de la note. La mise en forme s’affiche directement pendant la saisie.")],[biomeText("Heures et minutes"),biomeText("Saisissez le temps humain estimé. Laissez les deux champs vides si la durée est inconnue.")],[biomeText("Tags et pièces jointes"),biomeText("Séparez les tags par des virgules. Les fichiers sélectionnés seront copiés dans le dossier documentaire lors de l’enregistrement.")]],note:biomeText("Enregistrer conserve le texte et les métadonnées. Si la note a changé depuis son ouverture, BIOME présente les deux versions pour comparaison.")},
+    files:{title:biomeText("Distinguer fichiers et données"),intro:biomeText("Une pièce jointe est conservée dans le projet. Une référence indique où trouver des données externes, sans en copier le contenu."),actions:[[biomeText("Dossier de données"),biomeText("Crée ou lie le dossier séparé contenant les images du projet. Lier un dossier ne le déplace pas.")],[biomeText("Recevoir les originaux"),biomeText("Prépare une copie des fichiers reçus. Vérifiez source, destination et volume avant de copier ; les sources restent intactes.")],[biomeText("Ajouter des données"),biomeText("Enregistre une référence et sa catégorie. Pour conserver une copie, utilisez la réception ou une pièce jointe du cahier.")]],note:biomeText("La sauvegarde du catalogue inclut les fichiers internes. Les données conservées sur un autre stockage doivent être sauvegardées séparément.")},
+    receive:{title:biomeText("Préparer une copie vérifiée"),intro:biomeText("La réception conserve les originaux sur le stockage choisi, avec un reçu permettant de retrouver les fichiers copiés."),actions:[['Source',biomeText("Sélectionnez le fichier ou dossier reçu. La source n’est pas supprimée.")],['Destination',biomeText("Choisissez l’emplacement durable. « Préparer la réception » affiche le nombre de fichiers et le volume à copier.")],[biomeText("Copier et conserver"),biomeText("Lance la copie puis vérifie les empreintes. Attendez le résultat avant de considérer les données comme reçues.")]],note:biomeText("Une référence externe n’est pas une copie de sécurité. Les originaux qui restent hors du catalogue demandent une sauvegarde distincte.")},
+    dataset:{title:biomeText("Ajouter une référence externe"),intro:biomeText("Cette fiche décrit un emplacement ; elle ne transfère pas les données dans BIOME."),actions:[[biomeText("Fichier ou dossier"),biomeText("Choisissez un emplacement accessible depuis cet ordinateur.")],[biomeText("Libellé et catégorie"),biomeText("Expliquez le rôle des données pour les retrouver dans le tableau.")],[biomeText("Enregistrer"),biomeText("Conserve la référence dans le projet. Les fichiers sources restent à leur emplacement actuel.")]],note:biomeText("Sur un stockage réseau, l’accès peut dépendre du VPN et des droits. Une référence enregistrée ne garantit pas que le stockage sera disponible plus tard.")},
+    datafolder:{title:biomeText("Créer un dossier de données"),intro:biomeText("Ce dossier est destiné aux images et aux résultats volumineux, séparément du catalogue documentaire."),actions:[[biomeText("Dossier parent"),biomeText("Choisissez le stockage qui accueillera le dossier de données.")],[biomeText("Préparation"),biomeText("Vérifiez le nom et le chemin proposés avant de créer le dossier.")],[biomeText("Créer et lier"),biomeText("Crée le dossier puis enregistre son emplacement dans ce projet.")]],note:biomeText("Cette opération ne déplace pas automatiquement les images déjà présentes ailleurs. Utilisez la réception des originaux pour copier les fichiers reçus.")},
+    deliveries:{title:biomeText("Figer une version à transmettre"),intro:biomeText("Une livraison conserve une sélection précise de fichiers dans une archive versionnée. Les corrections ultérieures du cahier ne la réécrivent pas."),actions:[[biomeText("Préparer une livraison"),biomeText("Ouvre la sélection des fichiers à inclure. Filtrez les éléments, puis vérifiez la sélection conservée.")],[biomeText("Données externes"),biomeText("Leur inclusion est facultative. Le volume peut être important ; vérifiez les emplacements et les fichiers sélectionnés.")],[biomeText("Archive produite"),biomeText("Le ZIP contient les fichiers choisis, une synthèse, un manifeste et des empreintes de contrôle.")]],note:biomeText("Pour transmettre des fichiers corrigés, produisez une nouvelle livraison. La précédente reste une trace de ce qui a été livré à cette date.")},
+    framing:{title:biomeText("Définir le travail attendu"),intro:biomeText("Le cadrage relie la demande aux prochaines étapes. Il peut être complété au fil des échanges, sans remplir tous les champs dès le départ."),actions:[[biomeText("Objectif et livrable"),biomeText("Décrivez la question à traiter et ce qui devra être remis.")],[biomeText("Statut et prochaine étape"),biomeText("Indiquez où en est le projet et ce qui doit suivre. Le statut est un choix enregistré, pas une estimation automatique.")],[biomeText("Intervention et catégories"),biomeText("Précisent le type de travail, les logiciels, les modalités et les thématiques utilisés pour les filtres et le bilan.")]],note:biomeText("Enregistrer actualise la synthèse du projet. Les catégories scientifiques comptent des projets dans le bilan ; elles ne répartissent pas automatiquement les heures entre catégories.")},
+    info:{title:biomeText("Corriger les informations du projet"),intro:biomeText("Ces champs identifient le projet et ses interlocuteurs. Ils sont distincts du cadrage scientifique et des séances de travail."),actions:[[biomeText("Titre et contact"),biomeText("Corrigez les informations affichées dans le catalogue et l’en-tête du projet.")],[biomeText("Groupe et email"),biomeText("Complétez les coordonnées si elles sont connues.")],[biomeText("Dates du projet"),biomeText("Vérifiez les dates proposées avant d’enregistrer ; elles ne remplacent pas les dates des séances du cahier.")]],note:biomeText("Les heures du bilan restent calculées aux dates des séances. Modifier une date de projet ne déplace pas toutes ses heures vers cette date.")},
+    contacts:{title:biomeText("Maintenir l’annuaire et les catégories"),intro:biomeText("Les contacts et groupes sont proposés lors de la création et de la correction des projets. Ce ne sont pas des comptes d’accès à BIOME."),actions:[['Ajouter / modifier',biomeText("Crée ou corrige une fiche de contact ou de groupe. Les corrections sont historisées.")],[biomeText("Supprimer"),biomeText("Prépare le retrait d’une fiche. Si des projets l’utilisent, l’écran demande de traiter leur réattribution.")],[biomeText("Catégories"),biomeText("Gérez les valeurs proposées pour les logiciels, les modalités et les thématiques. Une valeur masquée n’est plus proposée.")]],note:biomeText("Vérifiez la fiche existante avant d’en créer une autre avec un nom proche. Les catégories décrivent les projets, pas des résultats de mesure.")},
+    report:{title:biomeText("Lire le bilan d’activité"),intro:biomeText("Le bilan retient les projets avec une activité dans la période et non exclus volontairement. Les données manquantes sont écartées du seul calcul concerné."),actions:[[biomeText("Période et filtres"),biomeText("Choisissez l’intervalle à analyser, puis actualisez le bilan.")],[biomeText("Heures et répartition"),biomeText("Le temps vient des minutes saisies dans le cahier, à la date de chaque séance. Groupes et interventions répartissent ce temps.")],[biomeText("Catégories et export"),biomeText("Logiciels, modalités et thématiques comptent des projets. Les tableaux détaillent les valeurs ; l’export conserve la période et les données.")]],note:biomeText("Le bloc Périmètre distingue les projets exclus, les durées inconnues et les zéros saisis. Les estimations sont identifiées. Pour exclure un projet atypique ou le réintégrer, ouvrez son volet Temps & bilan.")},
+    catalogue:{title:biomeText("Gérer la collection documentaire"),intro:biomeText("Le catalogue contient les dossiers des projets et les listes communes. Les images originales peuvent rester sur un autre stockage."),actions:[[biomeText("Créer / ouvrir"),biomeText("Change la collection affichée. Les catalogues récents permettent de retrouver les emplacements précédents.")],['Sauvegarder / restaurer',biomeText("La sauvegarde copie les fichiers internes dans un ZIP vérifié. La restauration crée un nouveau dossier, puis propose de l’utiliser.")],[biomeText("Diagnostic et corbeille"),biomeText("Vérifiez la structure et les accès ; retrouvez les projets retirés dans la corbeille BIOME.")]],note:biomeText("Les références externes sont conservées dans la sauvegarde, mais pas les données auxquelles elles mènent. Un accès réussi ne certifie pas l’intégrité scientifique des images.")}
   };
   const dialog = document.querySelector('#page-help-dialog');
   const trigger = document.querySelector('#context-help');
   const tooltip = document.querySelector('#action-tooltip');
   const visible = selector => { const element = document.querySelector(selector); return element && element.getClientRects().length > 0; };
   screens.settings = {
-    title: 'Personnaliser BIOME',
-    intro: 'Les paramètres s’appliquent à cette installation.',
-    actions: [['Thème', 'Choisissez Pandora ou Graphite. Le choix est enregistré automatiquement.'],
-      ['À propos', 'Consultez la version installée et les notes de publication.']],
-    note: 'La langue de l’interface est actuellement le français.',
+    title: biomeText("Personnaliser BIOME"),
+    intro: biomeText("Les paramètres s’appliquent à cette installation."),
+    actions: [[biomeText("Thème"), biomeText("Choisissez Pandora ou Graphite. Le choix est enregistré automatiquement.")],
+      [biomeText("À propos"), biomeText("Consultez la version installée et les notes de publication.")]],
+    note: biomeText('La langue de l’interface est enregistrée pour cette installation.'),
   };
 
   function currentHelp() {
@@ -1101,26 +1125,26 @@ q('#pin-form').onsubmit = event => {
   function description(button) {
     if (button.dataset.tooltip) return button.dataset.tooltip;
     if (descriptions[button.id]) return descriptions[button.id];
-    if (button.classList.contains('project-link')) return 'Ouvrir le cahier de « '+button.textContent.trim()+' ».';
-    if (button.classList.contains('recent-catalogue')) return 'Ouvrir ce catalogue sans déplacer la collection actuelle.';
+    if (button.classList.contains('project-link')) return biomeText("Ouvrir le cahier de « ")+button.textContent.trim()+' ».';
+    if (button.classList.contains('recent-catalogue')) return biomeText("Ouvrir ce catalogue sans déplacer la collection actuelle.");
     const label = button.getAttribute('aria-label') || button.textContent.trim() || button.title;
     if (button.classList.contains('sort-heading')) return label+'. Cliquez à nouveau pour inverser l’ordre.';
-    if (button.classList.contains('remove')) return 'Retirer ce fichier de la sélection à joindre. Le fichier source reste intact.';
-    if (/recevoir des images/i.test(label)) return 'Préparer une réception d’originaux vers le dossier 01_raw de ce projet.';
-    if (/ouvrir le dossier/i.test(label)) return 'Ouvrir ce dossier dans l’explorateur de fichiers de cet ordinateur.';
-    if (/modifier.*entrée/i.test(label)) return 'Reprendre le texte et les métadonnées de cette entrée ; la correction sera conservée dans l’historique.';
-    if (/annuler/i.test(label)) return 'Fermer cette préparation sans enregistrer les changements saisis.';
-    if (/supprimer|retirer/i.test(label)) return 'Préparer le retrait de cet élément. Vérifiez sa portée avant de confirmer.';
-    if (/modifier/i.test(label)) return 'Ouvrir les informations de cet élément pour les corriger.';
-    if (/restaurer/i.test(label)) return 'Replacer ce projet de la corbeille BIOME dans le catalogue actif.';
-    if (/enregistrer/i.test(label)) return 'Enregistrer les informations saisies dans ce panneau.';
-    if (/télécharger/i.test(label)) return 'Télécharger une copie du fichier conservé dans le projet.';
-    if (/export|pdf/i.test(label)) return 'Produire le document à partir de la période et des données affichées.';
-    if (/cahier/i.test(label)) return 'Retrouver dans le cahier l’entrée associée à ce fichier.';
-    if (/ouvrir|afficher|voir/i.test(label)) return 'Afficher cet élément pour le consulter.';
-    if (/fermer/i.test(label)) return 'Fermer ce panneau et revenir à l’écran précédent.';
-    if (/sélectionner|cocher/i.test(label)) return 'Mettre à jour les fichiers sélectionnés pour cette livraison.';
-    return label ? 'Action : '+label.replace(/[.…]+$/,'')+'.' : 'Consulter ou modifier cet élément.';
+    if (button.classList.contains('remove')) return biomeText("Retirer ce fichier de la sélection à joindre. Le fichier source reste intact.");
+    if (/recevoir des images/i.test(label)) return biomeText("Préparer une réception d’originaux vers le dossier 01_raw de ce projet.");
+    if (/ouvrir le dossier/i.test(label)) return biomeText("Ouvrir ce dossier dans l’explorateur de fichiers de cet ordinateur.");
+    if (/modifier.*entrée/i.test(label)) return biomeText("Reprendre le texte et les métadonnées de cette entrée ; la correction sera conservée dans l’historique.");
+    if (/annuler/i.test(label)) return biomeText("Fermer cette préparation sans enregistrer les changements saisis.");
+    if (/supprimer|retirer/i.test(label)) return biomeText("Préparer le retrait de cet élément. Vérifiez sa portée avant de confirmer.");
+    if (/modifier/i.test(label)) return biomeText("Ouvrir les informations de cet élément pour les corriger.");
+    if (/restaurer/i.test(label)) return biomeText("Replacer ce projet de la corbeille BIOME dans le catalogue actif.");
+    if (/enregistrer/i.test(label)) return biomeText("Enregistrer les informations saisies dans ce panneau.");
+    if (/télécharger/i.test(label)) return biomeText("Télécharger une copie du fichier conservé dans le projet.");
+    if (/export|pdf/i.test(label)) return biomeText("Produire le document à partir de la période et des données affichées.");
+    if (/cahier/i.test(label)) return biomeText("Retrouver dans le cahier l’entrée associée à ce fichier.");
+    if (/ouvrir|afficher|voir/i.test(label)) return biomeText("Afficher cet élément pour le consulter.");
+    if (/fermer/i.test(label)) return biomeText("Fermer ce panneau et revenir à l’écran précédent.");
+    if (/sélectionner|cocher/i.test(label)) return biomeText("Mettre à jour les fichiers sélectionnés pour cette livraison.");
+    return label ? 'Action : '+label.replace(/[.…]+$/,'')+'.' : biomeText("Consulter ou modifier cet élément.");
   }
   let activeButton = null, timer = null, closeTimer = null;
   function hideTooltip() {

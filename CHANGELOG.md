@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-alpha.18 - 2026-12-02
+
+- Choose French or English in Settings and retain the interface language across reloads and restarts.
+
 ## 3.0.0-alpha.17 - 2026-11-30
 
 - Translate notebook entries in batches with Ollama and retain the original notes.

@@ -1,14 +1,14 @@
-# BIOME-next 3.0.0-alpha.17
+# BIOME-next 3.0.0-alpha.18
 
 BIOME-next is the actively developed successor to [legacy BIOME 2.x](https://github.com/UniversalBuilder/BIOME). It redesigns project management around readable documentary catalogues and separate original-image storage. The legacy repository preserves the old application and its history. This is a development preview, with a different data format; it is not an automatic upgrade or database migration.
 
 
 ## Download and documentation
 
-- [Windows portable release — 3.0.0-alpha.17](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.17)
+- [Windows portable release — 3.0.0-alpha.18](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.18)
 - [Illustrated user guide (English)](docs/user-guide.md)
 - [Guide illustré complet (français)](docs/guide-utilisateur.fr.md)
-- [Release notes and limitations](docs/release-notes-3.0.0-alpha.17.md)
+- [Release notes and limitations](docs/release-notes-3.0.0-alpha.18.md)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 The Windows archive includes an offline HTML guide with screenshots. Extract
@@ -46,9 +46,8 @@ folders, on the same computer or a network storage. Select that folder when
 creating a project, or link it later. Back up the catalogue and original data
 separately.
 
-The current UI is French. Full internationalisation, English by default and
-optional JSON language packs remain planned for a future milestone.
-This preview is not presented as a finished English-language release.
+Choose French or English in Settings, then reload the page. BIOME remembers
+the interface language for this installation. Some system messages may still appear in French.
 
 ## Build on Windows
 
@@ -79,7 +78,7 @@ developer credentials or a personal home directory.
 
 ## Version and data formats
 
-Application version: 3.0.0-alpha.17. Project format: 1.1 (reads 1.0 and 0.1-draft).
+Application version: 3.0.0-alpha.18. Project format: 1.1 (reads 1.0 and 0.1-draft).
 Catalogue identity format: 1. Application release versions are independent of
 project format versions. No implicit rewrite of existing project data is needed
 to read an older supported format.

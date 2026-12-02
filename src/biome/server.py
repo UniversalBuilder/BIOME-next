@@ -6,6 +6,7 @@ from urllib.parse import urlparse, parse_qs
 import data_store as store
 import local_ai
 import project_translation
+import ui_language
 
 HERE = Path(__file__).resolve().parent
 
@@ -17,6 +18,8 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
     token=token_path.read_text(encoding='utf-8').strip()
     initial=root
     preferences_path=(Path(settings).parent if settings else token_path.parent)/'preferences.json'
+    def preferences():
+        return {'theme':'pandora','language':'fr', **(store.load(preferences_path) if preferences_path.exists() else {})}
     diagnostic_jobs={}
     summary_job={}
     class Handler(BaseHTTPRequestHandler):
@@ -28,6 +31,11 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
             return path
 
         def send(self,code,body,mime='application/json; charset=utf-8'):
+            if code >= 400 and mime.startswith('application/json'):
+                payload=json.loads(body)
+                if isinstance(payload.get('error'),str):
+                    payload['error']=ui_language.text(payload['error'],preferences()['language'])
+                    body=json.dumps(payload,ensure_ascii=False)
             raw=body.encode('utf-8'); self.send_response(code)
             self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store')
             self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw)
@@ -45,7 +53,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                         page=page.replace('BIOME · Prototype local','BIOME').replace('Prototype local','Application locale')
                         page=page.replace('</nav>', '<button type="button" id="stop-biome">Quitter BIOME</button></nav>',1)
                         page+='''<script>document.querySelector('#stop-biome').onclick=async function(){this.disabled=true;try{const r=await fetch('/api/shutdown',{method:'POST',headers:{'X-Biome-Token':token,'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw new Error('Arrêt impossible');document.body.replaceChildren();const p=document.createElement('p');p.style.padding='40px';p.textContent='BIOME est arrêté. Vous pouvez fermer cet onglet.';document.body.append(p)}catch(e){this.disabled=false;alert(e.message)}};</script>'''
-                    self.send(200,page,'text/html; charset=utf-8')
+                    self.send(200,ui_language.render(page,preferences()['language']),'text/html; charset=utf-8')
                 elif route=='/favicon.ico':
                     raw=(HERE/'favicon.ico').read_bytes()
                     self.send_response(200);self.send_header('Content-Type','image/x-icon');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-cache');self.end_headers();self.wfile.write(raw)
@@ -78,11 +86,10 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     if key!=summary_job.get('id'): return self.send(404,'{}')
                     self.send(200,json.dumps(summary_job,ensure_ascii=False))
                 elif route=='/api/preferences':
-                    preferences=store.load(preferences_path) if preferences_path.exists() else {'theme':'pandora'}
-                    self.send(200,json.dumps(preferences))
+                    self.send(200,json.dumps(preferences()))
                 elif route=='/api/about':
                     from app_version import VERSION,CHANNEL
-                    self.send(200,json.dumps({'name':'BIOME','version':VERSION,'channel':CHANNEL,'project_format':'1.1','catalogue_format':1,'ui_language':'fr','publication_ready':False}))
+                    self.send(200,json.dumps({'name':'BIOME','version':VERSION,'channel':CHANNEL,'project_format':'1.1','catalogue_format':1,'ui_language':preferences()['language'],'publication_ready':False}))
                 elif route=='/api/workspace':
                     from catalogues import catalogue_info
                     info=catalogue_info(initial.parent)
@@ -173,12 +180,15 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     threading.Thread(target=generate,daemon=True).start()
                     return self.send(202,json.dumps({'id':identifier}))
                 if route=='/api/preferences':
-                    theme=data.get('theme')
-                    if theme not in ('pandora','graphite'): raise ValueError('Thème inconnu')
-                    preferences=store.load(preferences_path) if preferences_path.exists() else {}
-                    preferences['theme']=theme
-                    store.write_json(preferences_path,preferences)
-                    return self.send(200,json.dumps(preferences))
+                    updated=preferences()
+                    if 'theme' in data:
+                        if data['theme'] not in ('pandora','graphite'): raise ValueError('Thème inconnu')
+                        updated['theme']=data['theme']
+                    if 'language' in data:
+                        if data['language'] not in ('fr','en'): raise ValueError('Langue inconnue')
+                        updated['language']=data['language']
+                    store.write_json(preferences_path,updated)
+                    return self.send(200,json.dumps(updated))
                 root=self.selected_project()
                 if route=='/api/project-language':
                     if not (root/'biome.json').is_file(): raise ValueError('Ouvrez un projet.')
