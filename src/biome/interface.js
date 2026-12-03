@@ -1,5 +1,30 @@
 const themePicker = q('#settings-theme');
 
+const projectContext = q('#project-context');
+const wideProject = matchMedia('(min-width: 1100px)');
+projectContext.open = wideProject.matches;
+wideProject.addEventListener('change', event => { projectContext.open = event.matches; });
+
+for (const popup of [q('#project-actions'), q('#notebook-filters')]) {
+  document.addEventListener('pointerdown', event => {
+    if (!popup.contains(event.target)) popup.open = false;
+  });
+  popup.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !popup.open) return;
+    event.preventDefault();
+    popup.open = false;
+    popup.querySelector('summary').focus();
+  });
+}
+q('#project-actions').addEventListener('click', event => {
+  if (!event.target.closest('button')) return;
+  q('#project-actions').open = false;
+  if (!q('#delete-project-dialog').open) q('#project-actions > summary').focus();
+});
+q('#delete-project-dialog').addEventListener('close', () => {
+  if (!q('#project-workspace').hidden) q('#project-actions > summary').focus();
+});
+
 const demoPanel = q('#demo-lesson');
 const demoAction = q('#demo-lesson-action');
 const demoNext = q('#demo-lesson-next');
@@ -10,13 +35,13 @@ const demoSteps = [
     "Un groupe peut être un laboratoire, un service ou une équipe. Commencez par créer un groupe fictif pour apprendre où retrouver ses membres.",
     "Cliquez sur « Ajouter un groupe », puis enregistrez le nom proposé ou saisissez votre propre exemple."],
   ["contact",
-    "Créer un contact et le rattacher",
-    "Une fiche de contact indique à quels groupes appartient une personne. Ajoutez un contact fictif et cochez « {group} » dans « Appartenance aux groupes ».",
-    "Après avoir enregistré le contact, retrouvez son nom dans la colonne « Membres » du tableau des groupes."],
+    "Créer un utilisateur et le rattacher",
+    "Ajoutez un utilisateur fictif et sélectionnez « {group} » dans le menu « Groupe principal ».",
+    "Après avoir enregistré l’utilisateur, retrouvez son nom dans la colonne « Membres » du tableau des groupes."],
   ["project",
-    "Choisir le groupe d’un nouveau projet",
-    "Ouvrez « Nouveau projet ». Le contact « {contact} » est déjà renseigné pour l’exercice. BIOME propose ses groupes sous les champs de contact.",
-    "Cliquez sur « {group} » dans les suggestions, puis sur « Créer le projet d’essai ». Le groupe choisi sera enregistré sur ce projet."],
+    "Vérifier le groupe du projet",
+    "Ouvrez « Nouveau projet ». L’utilisateur « {contact} » est déjà renseigné pour l’exercice. BIOME reprend automatiquement son groupe principal.",
+    "Vérifiez que le groupe « {group} » s’affiche, puis cliquez sur « Créer le projet d’essai »."],
   ["scope", "Définir le travail à faire",
     "Dans BIOME, le « cadrage » répond à trois questions. Que faut-il faire ? Qu’allez-vous remettre ? Quelle est la prochaine action ?",
     "Par exemple, pour aider Alex à analyser des images, vous pouvez promettre une image annotée et prévoir de tester la méthode sur un premier exemple."],
@@ -134,25 +159,15 @@ function currentDemoDraft(draft) {
 }
 
 function openDemoDirectoryForm(kind) {
-  resetDirectoryEditor();
-  directoryKind.value = kind;
-  showMembershipChoices();
-  const name = q('#directory-name');
-  name.value = biomeText(kind === 'groups' ? 'Labo Démo' : 'Camille Démo') + ' ' + demoTour.run;
-  if (kind === 'contacts') {
-    const filter = q('#directory-group-filter');
-    filter.value = demoTour.group.name;
-    filter.dispatchEvent(new Event('input'));
-  }
-  name.focus({preventScroll: true});
-  q('#directory-form').scrollIntoView({block: 'start'});
+  createDirectoryItem(kind);
+  q('#directory-name').value = biomeText(kind === 'groups' ? 'Labo Démo' : 'Camille Démo') + ' ' + demoTour.run;
 }
 
 function demoDirectoryDraft(payload) {
   if (payload.edit_id) return;
   const draft = demoDraft(payload.kind === 'groups' ? 'group' : 'contact');
-  if (draft?.stage === 'contact' && !draft.contact && !payload.group_ids.includes(draft.group.id)) {
-    throw new Error(biomeText('Pour cet exercice, cochez le groupe créé à l’étape précédente.'));
+  if (draft?.stage === 'contact' && !draft.contact && payload.group_id !== draft.group.id) {
+    throw new Error(biomeText('Pour cet exercice, choisissez le groupe créé à l’étape précédente.'));
   }
   return draft;
 }
@@ -181,7 +196,7 @@ function demoProjectDraft(payload) {
   const draft = demoDraft('project');
   if (!draft || draft.createdProjectKey || payload.contact.trim() !== draft.contact.name) return;
   if (payload.group.trim() !== draft.group.name) {
-    throw new Error(biomeText('Pour cet exercice, sélectionnez le groupe proposé pour le contact fictif.'));
+    throw new Error(biomeText('Pour cet exercice, sélectionnez le groupe proposé pour le utilisateur fictif.'));
   }
   return draft;
 }
@@ -272,7 +287,7 @@ function renderDemoLesson() {
     demoNext.hidden = true;
     const actions = {
       group: ['Ajouter un groupe', () => openDemoDirectoryForm('groups')],
-      contact: ['Ajouter un contact', () => openDemoDirectoryForm('contacts')],
+      contact: ['Ajouter un utilisateur', () => openDemoDirectoryForm('contacts')],
       project: ['Nouveau projet', openDemoProjectForm],
     };
     demoAction.textContent = biomeText(actions[stage][0]);
@@ -398,10 +413,12 @@ let timelineBusy = false;
 
 function showNotebookView(view) {
   const timeline = view === 'timeline';
+  if (timeline && !q('#notebook-entries-view').hidden) q('#status').textContent = '';
   q('#project-timeline').hidden = !timeline;
   q('#notebook-entries-view').hidden = timeline;
   q('#show-notebook-entries').setAttribute('aria-pressed', String(!timeline));
   q('#show-notebook-timeline').setAttribute('aria-pressed', String(timeline));
+  updateNotebookActions();
 }
 
 q('#show-notebook-entries').onclick = () => showNotebookView('entries');
@@ -1121,14 +1138,10 @@ function resetProjectGuide() {
   for (const card of q('#project-guide').querySelectorAll('.guide-card')) card.inert = false;
   q('#next-step-edit').hidden = false;
   q('#next-step-value').textContent = '';
-  q('#guide-project-status').textContent = '';
   q('#pinned-notes').replaceChildren();
 }
 
 function renderProjectGuide() {
-  const status = data.project.status.value;
-  q('#guide-project-status').textContent = statusNames[status] || status;
-  q('#guide-project-status').dataset.status = status;
   const step = data.project.framing?.next_step;
   q('#next-step-value').textContent = step || biomeText("Aucune prochaine étape définie.");
   q('#next-step-value').classList.toggle('muted', !step);
@@ -1279,12 +1292,12 @@ q('#pin-form').onsubmit = event => {
   'use strict';
   const descriptions = {
     'nav-projects': biomeText("Retrouver les projets du catalogue et reprendre un cahier."),
-    'open-directory': biomeText("Gérer les contacts, les groupes et les catégories proposés dans les projets."),
+    'open-directory': biomeText("Gérer les utilisateurs, les groupes et les catégories proposés dans les projets."),
     'open-report': biomeText("Consulter les heures et les projets sur une période, puis exporter le bilan."),
     'open-maintenance': biomeText("Ouvrir ou créer un catalogue, sauvegarder, restaurer et vérifier les accès."),
     'open-settings': biomeText("Changer le thème et consulter la version de BIOME."),
     'context-help': biomeText("Afficher les repères et les actions propres à cet écran."),
-    'new-project': biomeText("Ouvrir le formulaire de création : titre, contact et demande initiale."),
+    'new-project': biomeText("Ouvrir le formulaire de création : titre, utilisateur et demande initiale."),
     'request-import-preview': biomeText("Lire les champs explicitement nommés dans le message et préremplir les champs vides. À vérifier avant création."),
     'request-import-clear': biomeText("Retirer le message préparé de cette création, avant son enregistrement."),
     'new-originals-pick': biomeText("Sélectionner le dossier des images originales. Son contenu ne sera pas copié."),
@@ -1293,7 +1306,7 @@ q('#pin-form').onsubmit = event => {
     'cancel-project': biomeText("Fermer le formulaire de création sans créer de projet."),
     'refresh-projects': biomeText("Relire le catalogue pour afficher les projets et leurs dernières informations."),
     'back-directory': biomeText("Revenir à la liste des projets du catalogue."),
-    'directory-save': biomeText("Enregistrer le contact ou le groupe saisi dans l’annuaire."),
+    'directory-save': biomeText("Enregistrer le utilisateur ou le groupe saisi dans l’annuaire."),
     'directory-cancel': biomeText("Quitter la modification de cette fiche sans enregistrer les changements saisis."),
     'vocabulary-save': biomeText("Enregistrer cette valeur dans la liste de catégories sélectionnée."),
     'vocabulary-cancel': biomeText("Quitter la modification de la catégorie sans enregistrer les changements saisis."),
@@ -1301,7 +1314,7 @@ q('#pin-form').onsubmit = event => {
     'refresh-report': biomeText("Recalculer le bilan pour la période et les filtres actuellement sélectionnés."),
     'back-projects': biomeText("Revenir au catalogue sans supprimer le projet ouvert."),
     'reload': biomeText("Recharger le projet depuis son dossier. Enregistrez vos modifications en cours avant de continuer."),
-    'edit-info': biomeText("Corriger le titre, le contact, le groupe ou les dates du projet."),
+    'edit-info': biomeText("Corriger le titre, le utilisateur, le groupe ou les dates du projet."),
     'edit-framing': biomeText("Définir l’objectif, le livrable, le statut, l’intervention et les catégories scientifiques."),
     'delete-project': biomeText("Préparer le retrait du projet vers la corbeille BIOME. Une confirmation sera demandée."),
     'info-date-suggest': biomeText("Proposer une date à partir des informations disponibles ; vérifiez-la avant d’enregistrer."),
@@ -1375,9 +1388,9 @@ q('#pin-form').onsubmit = event => {
     'ds-expand': biomeText("Afficher l’image en grand pour vérifier son contenu."),
   };
   const screens = {
-    projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un contact et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, le contact ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},
+    projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un utilisateur et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, le utilisateur ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},
     accounting:{title:biomeText("Temps autonome et participation au bilan"),intro:biomeText("Les durées s’ajoutent à celles du cahier. Le périmètre du bilan est un choix indépendant : exclure un projet ne supprime aucune saisie."),actions:[[biomeText("Exclure ce projet"),biomeText("Cochez puis enregistrez pour le retirer de tous les bilans et exports, pour toutes les périodes. Décochez et enregistrez pour le réintégrer.")],[biomeText("Saisir du temps"),biomeText("Choisissez une date et une durée sans créer de note. Une estimation historique peut cumuler plusieurs journées ; la date choisie détermine sa place dans le bilan.")],['Corriger / retirer',biomeText("Modifiez les durées autonomes depuis leur tableau. Pour une durée liée à une note, utilisez Voir l’entrée. L’historique des corrections reste conservé.")]],note:biomeText("Ne ressaisissez pas un total qui inclut déjà les séances du cahier. Une durée absente reste inconnue ; un zéro saisi est une donnée explicite. Les estimations restent identifiables dans les bilans.")},
-    create:{title:biomeText("Créer le dossier du projet"),intro:biomeText("Trois informations suffisent pour commencer : titre, contact et demande initiale. Le cadrage pourra être complété ensuite."),actions:[[biomeText("Importer une demande"),biomeText("Les champs explicitement nommés d’un message peuvent préremplir les champs vides. Vérifiez toujours les valeurs proposées.")],[biomeText("Dossier des originaux"),biomeText("Lie l’emplacement des images sans les copier. Ce choix peut attendre si les images ne sont pas encore disponibles.")],[biomeText("Créer et ouvrir"),biomeText("Crée le dossier documentaire et conserve la demande dans le nouveau cahier.")]],note:biomeText("L’email et le groupe sont facultatifs. Un mail libre ne permet pas de déduire automatiquement toutes les coordonnées.")},
+    create:{title:biomeText("Créer le dossier du projet"),intro:biomeText("Trois informations suffisent pour commencer : titre, utilisateur et demande initiale. Le cadrage pourra être complété ensuite."),actions:[[biomeText("Importer une demande"),biomeText("Les champs explicitement nommés d’un message peuvent préremplir les champs vides. Vérifiez toujours les valeurs proposées.")],[biomeText("Dossier des originaux"),biomeText("Lie l’emplacement des images sans les copier. Ce choix peut attendre si les images ne sont pas encore disponibles.")],[biomeText("Créer et ouvrir"),biomeText("Crée le dossier documentaire et conserve la demande dans le nouveau cahier.")]],note:biomeText("L’email et le groupe sont facultatifs. Un mail libre ne permet pas de déduire automatiquement toutes les coordonnées.")},
     notebook:{title:biomeText("Tenir le cahier du projet"),intro:biomeText("Retrouvez les événements passés dans le cahier et ce qu’il reste à faire dans les repères du projet."),actions:[[biomeText("Ajouter une entrée"),biomeText("Notez un événement daté avec, si utile, sa durée en heures et minutes.")],[biomeText("Importer un échange"),biomeText("Prépare une entrée à partir d’un message ou d’un texte. Relisez le contenu avant de l’enregistrer.")],[biomeText("Filtrer par tag"),biomeText("Cliquez sur une pastille pour retrouver les entrées qui portent ce tag. « Effacer » remet à zéro la recherche et les filtres.")],[biomeText("Prochaine étape et notes épinglées"),biomeText("La prochaine étape reprend le champ du cadrage. Épinglez les informations à garder sous les yeux quand vous revenez sur le projet.")]],note:biomeText("Les durées renseignées alimentent le bilan à la date de la séance. Laissez les deux champs vides si la durée est inconnue.")},
     exchange:{title:biomeText("Conserver un échange dans le cahier"),intro:biomeText("Importez un message Outlook, un email ou un texte pour préparer une entrée relisible et datée."),actions:[[biomeText("Choisir le message"),biomeText("Sélectionnez le fichier ou collez le texte reçu.")],[biomeText("Préparer l’entrée"),biomeText("Lit le contenu et le place dans l’éditeur, pour vérifier le texte, le type et la date.")],[biomeText("Enregistrer ensuite"),biomeText("La préparation seule ne crée pas d’entrée. Relisez et enregistrez depuis l’éditeur du cahier.")]],note:biomeText("Le message original peut contenir des informations personnelles. Vérifiez le texte et les pièces jointes avant de les conserver dans le projet.")},
     entry:{title:biomeText("Enregistrer une entrée du cahier"),intro:biomeText("Cette entrée décrit un événement précis. Sa date détermine la période à laquelle le temps de travail est comptabilisé."),actions:[[biomeText("Mettre en forme"),biomeText("Utilisez la barre au-dessus de la note. La mise en forme s’affiche directement pendant la saisie.")],[biomeText("Heures et minutes"),biomeText("Saisissez le temps humain estimé. Laissez les deux champs vides si la durée est inconnue.")],[biomeText("Tags et pièces jointes"),biomeText("Séparez les tags par des virgules. Les fichiers sélectionnés seront copiés dans le dossier documentaire lors de l’enregistrement.")]],note:biomeText("Enregistrer conserve le texte et les métadonnées. Si la note a changé depuis son ouverture, BIOME présente les deux versions pour comparaison.")},
@@ -1387,8 +1400,8 @@ q('#pin-form').onsubmit = event => {
     datafolder:{title:biomeText("Créer un dossier de données"),intro:biomeText("Ce dossier est destiné aux images et aux résultats volumineux, séparément du catalogue documentaire."),actions:[[biomeText("Dossier parent"),biomeText("Choisissez le stockage qui accueillera le dossier de données.")],[biomeText("Préparation"),biomeText("Vérifiez le nom et le chemin proposés avant de créer le dossier.")],[biomeText("Créer et lier"),biomeText("Crée le dossier puis enregistre son emplacement dans ce projet.")]],note:biomeText("Cette opération ne déplace pas automatiquement les images déjà présentes ailleurs. Utilisez la réception des originaux pour copier les fichiers reçus.")},
     deliveries:{title:biomeText("Figer une version à transmettre"),intro:biomeText("Une livraison conserve une sélection précise de fichiers dans une archive versionnée. Les corrections ultérieures du cahier ne la réécrivent pas."),actions:[[biomeText("Préparer une livraison"),biomeText("Ouvre la sélection des fichiers à inclure. Filtrez les éléments, puis vérifiez la sélection conservée.")],[biomeText("Données externes"),biomeText("Leur inclusion est facultative. Le volume peut être important ; vérifiez les emplacements et les fichiers sélectionnés.")],[biomeText("Archive produite"),biomeText("Le ZIP contient les fichiers choisis, une synthèse, un manifeste et des empreintes de contrôle.")]],note:biomeText("Pour transmettre des fichiers corrigés, produisez une nouvelle livraison. La précédente reste une trace de ce qui a été livré à cette date.")},
     framing:{title:biomeText("Définir le travail attendu"),intro:biomeText("Le cadrage relie la demande aux prochaines étapes. Il peut être complété au fil des échanges, sans remplir tous les champs dès le départ."),actions:[[biomeText("Objectif et livrable"),biomeText("Décrivez la question à traiter et ce qui devra être remis.")],[biomeText("Statut et prochaine étape"),biomeText("Indiquez où en est le projet et ce qui doit suivre. Le statut est un choix enregistré, pas une estimation automatique.")],[biomeText("Intervention et catégories"),biomeText("Précisent le type de travail, les logiciels, les modalités et les thématiques utilisés pour les filtres et le bilan.")]],note:biomeText("Enregistrer actualise la synthèse du projet. Les catégories scientifiques comptent des projets dans le bilan ; elles ne répartissent pas automatiquement les heures entre catégories.")},
-    info:{title:biomeText("Corriger les informations du projet"),intro:biomeText("Ces champs identifient le projet et ses interlocuteurs. Ils sont distincts du cadrage scientifique et des séances de travail."),actions:[[biomeText("Titre et contact"),biomeText("Corrigez les informations affichées dans le catalogue et l’en-tête du projet.")],[biomeText("Groupe et email"),biomeText("Complétez les coordonnées si elles sont connues.")],[biomeText("Dates du projet"),biomeText("Vérifiez les dates proposées avant d’enregistrer ; elles ne remplacent pas les dates des séances du cahier.")]],note:biomeText("Les heures du bilan restent calculées aux dates des séances. Modifier une date de projet ne déplace pas toutes ses heures vers cette date.")},
-    contacts:{title:biomeText("Maintenir l’annuaire et les catégories"),intro:biomeText("Les contacts et groupes sont proposés lors de la création et de la correction des projets. Ce ne sont pas des comptes d’accès à BIOME."),actions:[['Ajouter / modifier',biomeText("Crée ou corrige une fiche de contact ou de groupe. Les corrections sont historisées.")],[biomeText("Supprimer"),biomeText("Prépare le retrait d’une fiche. Si des projets l’utilisent, l’écran demande de traiter leur réattribution.")],[biomeText("Catégories"),biomeText("Gérez les valeurs proposées pour les logiciels, les modalités et les thématiques. Une valeur masquée n’est plus proposée.")]],note:biomeText("Vérifiez la fiche existante avant d’en créer une autre avec un nom proche. Les catégories décrivent les projets, pas des résultats de mesure.")},
+    info:{title:biomeText("Corriger les informations du projet"),intro:biomeText("Ces champs identifient le projet et ses interlocuteurs. Ils sont distincts du cadrage scientifique et des séances de travail."),actions:[[biomeText("Titre et utilisateur"),biomeText("Corrigez les informations affichées dans le catalogue et l’en-tête du projet.")],[biomeText("Groupe et email"),biomeText("Complétez les coordonnées si elles sont connues.")],[biomeText("Dates du projet"),biomeText("Vérifiez les dates proposées avant d’enregistrer ; elles ne remplacent pas les dates des séances du cahier.")]],note:biomeText("Les heures du bilan restent calculées aux dates des séances. Modifier une date de projet ne déplace pas toutes ses heures vers cette date.")},
+    contacts:{title:biomeText("Maintenir l’annuaire et les catégories"),intro:biomeText("Les utilisateurs et groupes sont proposés lors de la création et de la correction des projets. Ce ne sont pas des comptes d’accès à BIOME."),actions:[['Ajouter / modifier',biomeText("Crée ou corrige une fiche de utilisateur ou de groupe. Les corrections sont historisées.")],[biomeText("Supprimer"),biomeText("Prépare le retrait d’une fiche. Si des projets l’utilisent, l’écran demande de traiter leur réattribution.")],[biomeText("Catégories"),biomeText("Gérez les valeurs proposées pour les logiciels, les modalités et les thématiques. Une valeur masquée n’est plus proposée.")]],note:biomeText("Vérifiez la fiche existante avant d’en créer une autre avec un nom proche. Les catégories décrivent les projets, pas des résultats de mesure.")},
     report:{title:biomeText("Lire le bilan d’activité"),intro:biomeText("Le bilan retient les projets avec une activité dans la période et non exclus volontairement. Les données manquantes sont écartées du seul calcul concerné."),actions:[[biomeText("Période et filtres"),biomeText("Choisissez l’intervalle à analyser, puis actualisez le bilan.")],[biomeText("Heures et répartition"),biomeText("Le temps vient des minutes saisies dans le cahier, à la date de chaque séance. Groupes et interventions répartissent ce temps.")],[biomeText("Catégories et export"),biomeText("Logiciels, modalités et thématiques comptent des projets. Les tableaux détaillent les valeurs ; l’export conserve la période et les données.")]],note:biomeText("Le bloc Périmètre distingue les projets exclus, les durées inconnues et les zéros saisis. Les estimations sont identifiées. Pour exclure un projet atypique ou le réintégrer, ouvrez son volet Temps & bilan.")},
     catalogue:{title:biomeText("Gérer la collection documentaire"),intro:biomeText("Le catalogue contient les dossiers des projets et les listes communes. Les images originales peuvent rester sur un autre stockage."),actions:[[biomeText("Créer / ouvrir"),biomeText("Change la collection affichée. Les catalogues récents permettent de retrouver les emplacements précédents.")],['Sauvegarder / restaurer',biomeText("La sauvegarde copie les fichiers internes dans un ZIP vérifié. La restauration crée un nouveau dossier, puis propose de l’utiliser.")],[biomeText("Diagnostic et corbeille"),biomeText("Vérifiez la structure et les accès ; retrouvez les projets retirés dans la corbeille BIOME.")]],note:biomeText("Les références externes sont conservées dans la sauvegarde, mais pas les données auxquelles elles mènent. Un accès réussi ne certifie pas l’intégrité scientifique des images.")}
   };

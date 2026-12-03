@@ -109,7 +109,11 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                     packed=store.export_activity(report)
                     self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Disposition','attachment; filename="BIOME_activity_'+report['start']+'_'+report['end']+'.zip"');self.send_header('Content-Length',str(len(packed)));self.end_headers();self.wfile.write(packed)
                 elif route=='/api/projects': self.send(200,json.dumps([store.project_overview(p,k) for k,p in store.project_catalog(initial).items()],ensure_ascii=False))
-                elif route=='/api/directory': self.send(200,json.dumps(store.directory(initial),ensure_ascii=False))
+                elif route=='/api/directory':
+                    records=store.directory(initial)
+                    for group in records['groups']:
+                        group['can_assign']=store.known_label(group['name'])
+                    self.send(200,json.dumps(records,ensure_ascii=False))
                 elif route=='/api/vocabularies': self.send(200,json.dumps(store.vocabularies(initial),ensure_ascii=False))
                 elif route=='/api/project': self.send(200,json.dumps(store.read_project(root),ensure_ascii=False))
                 elif urlparse(self.path).path=='/api/delivery':

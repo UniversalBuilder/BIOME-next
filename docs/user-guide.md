@@ -1,6 +1,6 @@
 # BIOME-next — illustrated user guide
 
-3.0.0-alpha.19 · Windows x64 · December 2, 2026
+3.0.0-alpha.20 · Windows x64 · December 3, 2026
 
 BIOME-next continues [BIOME 2.x](https://github.com/UniversalBuilder/BIOME) with a redesigned, folder-based architecture. Development continues in this repository. Choose French or English in Settings and reload the page. BIOME remembers the interface language for this installation. This guide also references some French control names. A [detailed French guide](guide-utilisateur.fr.md) is also available.
 
@@ -50,7 +50,7 @@ Back up original data separately from the catalogue. Referencing a folder does n
 
 ## 1. Install and start
 
-Download `BIOME-Windows-portable-3.0.0-alpha.19.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.19), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
+Download `BIOME-Windows-portable-3.0.0-alpha.20.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.20), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
 
 On first launch, create a catalogue, open an existing one or install the demo. Subsequent launches remember the selected catalogue. Close the last dedicated window to quit BIOME.
 
@@ -58,7 +58,7 @@ On first launch, create a catalogue, open an existing one or install the demo. S
 
 ## 2. Choose a catalogue or install the demo
 
-On first launch, select **Try the guided demo**. The yellow panel invites you to create a fictional group and contact. Tick the group on the contact record, then find it in the suggestions when you create your practice project.
+On first launch, select **Try the guided demo**. The yellow panel invites you to create a fictional group and user. Select the user’s primary group, then check that BIOME uses it in the practice project.
 
 Continue in a prepared project with a sample image. Write an entry, find it by date on the **Timeline**, then choose what to share in **Deliveries**. For example, tick your entry and the image. BIOME bundles them into a ZIP you can share. Extract it and open `README.html` in your browser to see what it contains. The tour works without Ollama.
 
@@ -78,7 +78,7 @@ In **Catalogue**, **Créer un catalogue…** asks for a name and parent folder a
 
 ## 4. Create and correct a project
 
-**Nouveau projet** requires a title, contact and initial request. Email, group and the separate original-data folder are optional. Reuse directory suggestions to avoid spelling variants. The project starts at **À cadrer** and retains the initial request as a notebook entry.
+**Nouveau projet** requires a title, contact and initial request. Email and the separate original-data folder are optional. Specify a group when entering a new contact here. Reuse directory suggestions to avoid spelling variants. The project starts at **À cadrer** and retains the initial request as a notebook entry.
 
 ![Project creation](images/04-new-project.jpg)
 
@@ -97,6 +97,8 @@ In **Catalogue**, **Créer un catalogue…** asks for a name and parent folder a
 ![Project scope](images/07-framing.jpg)
 
 ## 6. Notebook, time and imported exchanges
+
+Use **Filters** to narrow notebook entries by type or tag. Open **Project notes and next step** to find the next step, pinned notes and the project goal. **Project actions → Refresh** reloads the project files.
 
 **Cahier** has dated work notes, experiments, meetings, exchanges and decisions. Search includes text, tags, filenames and captions. Click a tag chip to filter the notebook. **Modifier** edits an entry; **Actualiser** rereads project files.
 
@@ -158,9 +160,11 @@ Contents are grouped by notebook entry, with their date, original filename, capt
 
 ## 9. Contacts and shared categories
 
-In **Contacts**, add a group, such as a lab, then open or create a contact record. Tick one or more groups under **Group membership**. The **Groups** table lists each group’s members and the **Contacts** table shows each person’s groups.
+In **Users**, click a name to edit its record. A group can exist without members. In a contact record, choose their **Primary group**. From a group record, **Add or move a user** assigns a contact who is already in the directory.
 
-When you create a project, choose a contact from the directory and click one of the suggested groups to fill in the **Group / lab** field. You can also enter another group or leave the field blank. Existing projects keep the group chosen on their record. Set current memberships in the directory.
+BIOME uses existing project records when they identify a single group for a contact. If several groups are possible, the contact record shows **Group to review**. A single existing directory affiliation takes precedence.
+
+When you create or edit a project, choose the **Primary user**. BIOME automatically uses their group. Add participants under **Other project users**. To change an affiliation, open the user’s directory record. Saved projects keep their group until you select a primary user again.
 
 ![Shared contact directory](images/14-contacts.jpg)
 
@@ -220,7 +224,7 @@ Total time includes all recorded sessions, even those without a category, so it 
 
 The running version is displayed in the header. If another release is still active, close its windows, wait a few seconds, then start the new release again.
 
-In **Contacts**, click **Supprimer…**. Unused records can be removed after confirmation. Linked records require a replacement of the same type; affected projects are listed first. Create a replacement beforehand if needed. **Réattribuer et supprimer** updates project identities and the contact email before removing the old record. Reports use the new attributions. Notes, deliveries and history are preserved. Trashed projects remain unchanged; restoring one may reintroduce an old record.
+In **Users**, click **Supprimer…**. Unused records can be removed after confirmation. Linked records require a replacement of the same type; affected projects are listed first. Create a replacement beforehand if needed. **Réattribuer et supprimer** updates project identities and the contact email before removing the old record. Reports use the new attributions. Notes, deliveries and history are preserved. Trashed projects remain unchanged; restoring one may reintroduce an old record.
 
 ### Closing BIOME
 

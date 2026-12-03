@@ -5,3 +5,31 @@
 @media(max-width:480px){#delivery-selector .ds-toolbar{grid-template-columns:1fr}#delivery-selector .ds-heading{align-items:flex-start;flex-direction:column}#delivery-selector .ds-reference{flex-direction:column}#delivery-selector .ds-reference select{max-width:100%}#delivery-selector .ds-footer button{min-height:42px}#delivery-selector .ds-group-top{padding:12px}#delivery-selector .ds-item{padding:10px}#delivery-selector input,#delivery-selector select,#delivery-selector textarea{font-size:16px}}
 
 @media(min-width:741px){#delivery-selector .ds-workspace>aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;scrollbar-gutter:stable}}
+
+/* Match the project's quiet lists and section headings. */
+#delivery-selector {
+  --ds-line: var(--quiet-line, var(--border));
+  --ds-surface: transparent;
+  --ds-soft: var(--quiet-fill, var(--panel));
+  --ds-accent: var(--accent, #8ad8ed);
+}
+#delivery-selector .ds-heading { margin-bottom: 12px; }
+#delivery-selector .ds-heading h2 { font-size: var(--type-section, 1.125rem); }
+#delivery-selector .ds-heading > span,
+#delivery-selector .ds-version, #delivery-selector .ds-size { color: var(--muted); }
+#delivery-selector :is(.ds-small, .ds-version, .ds-size, dl) { font-size: var(--type-meta, .875rem); }
+#delivery-selector .ds-group {
+  border: 0; border-top: 1px solid var(--ds-line);
+  border-radius: 0; margin-bottom: 8px;
+}
+#delivery-selector .ds-group-top, #delivery-selector .ds-item { padding: 8px 6px; }
+#delivery-selector .ds-group-top { background: var(--ds-soft); }
+#delivery-selector .ds-item-title, #delivery-selector .ds-collapse, #delivery-selector .ds-text-button {
+  box-shadow: none;
+}
+#delivery-selector .ds-current { background: var(--ds-soft); box-shadow: none; }
+#delivery-selector .ds-preview, #delivery-selector .ds-basket {
+  border: 0; border-top: 1px solid var(--ds-line); border-radius: 0;
+}
+#delivery-selector .ds-panel-heading { padding: 8px 6px; }
+#delivery-selector .ds-context-note { border-color: var(--ds-line); }

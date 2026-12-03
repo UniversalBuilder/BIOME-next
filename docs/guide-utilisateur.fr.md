@@ -1,6 +1,6 @@
 # BIOME-next — guide illustré
 
-Version 3.0.0-alpha.19 · Windows · 2 décembre 2026
+Version 3.0.0-alpha.20 · Windows · 3 décembre 2026
 
 BIOME-next poursuit le développement de [BIOME 2.x](https://github.com/UniversalBuilder/BIOME), avec une architecture documentaire remaniée. L’ancien dépôt conserve l’historique ; le développement actif se poursuit ici. Choisissez Français ou English dans Paramètres, puis rechargez la page. BIOME mémorise la langue pour cette installation.
 
@@ -52,7 +52,7 @@ Sauvegardez séparément le catalogue et les originaux. Déplacer le catalogue n
 
 ## 1. Installer et démarrer
 
-Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.19), téléchargez `BIOME-Windows-portable-3.0.0-alpha.19.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
+Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.20), téléchargez `BIOME-Windows-portable-3.0.0-alpha.20.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
 
 Au premier démarrage, BIOME propose trois choix : créer un catalogue vide, ouvrir un catalogue existant, ou installer la démo. Les démarrages suivants rouvrent le dernier catalogue accessible. Fermez la dernière fenêtre dédiée pour quitter BIOME.
 
@@ -66,7 +66,7 @@ Dans **Catalogue → Créer un catalogue…**, choisissez un nom et un dossier p
 
 ## 3. Essayer la démonstration
 
-Au premier démarrage, cliquez sur **Essayer la démo guidée**. Le panneau jaune vous invite à créer un groupe et un contact fictifs. Cochez le groupe sur la fiche du contact, puis retrouvez-le parmi les suggestions au moment de créer votre projet d’essai.
+Au premier démarrage, cliquez sur **Essayer la démo guidée**. Le panneau jaune vous invite à créer un groupe et un utilisateur fictifs. Sélectionnez son groupe principal, puis vérifiez que BIOME le reprend dans le projet d’essai.
 
 Continuez dans un projet préparé avec une image d’exemple. Écrivez une note, retrouvez-la par date dans l’onglet **Frise**, puis choisissez quoi transmettre dans **Livraisons**. Par exemple, cochez votre note et l’image. BIOME les regroupe dans un ZIP que vous pouvez partager. Après extraction, ouvrez `README.html` dans votre navigateur pour voir le contenu. Le parcours fonctionne sans Ollama.
 
@@ -82,7 +82,7 @@ Dans **Catalogue → Essayer BIOME avec une démo**, choisissez où l’installe
 
 ## 5. Commencer un projet
 
-Cliquez sur **Nouveau projet**. Saisissez un titre court, le contact et la demande initiale. L’adresse et le groupe sont facultatifs. Les noms de l’annuaire sont proposés pour éviter les variantes d’orthographe. Dans **Où seront conservées les images originales ?**, vous pouvez désigner leur dossier séparé ; ce choix peut attendre la réception des images. Le projet commence au statut **À cadrer** et conserve la demande comme première entrée du cahier.
+Cliquez sur **Nouveau projet**. Saisissez un titre court, le contact et la demande initiale. L’adresse est facultative. Indiquez un groupe lorsque vous créez un contact depuis ce formulaire. Les noms de l’annuaire sont proposés pour éviter les variantes d’orthographe. Dans **Où seront conservées les images originales ?**, vous pouvez désigner leur dossier séparé ; ce choix peut attendre la réception des images. Le projet commence au statut **À cadrer** et conserve la demande comme première entrée du cahier.
 
 ![Formulaire de création d’un projet](images/04-new-project.jpg)
 
@@ -108,7 +108,7 @@ La **prochaine étape** est le repère actuel pour reprendre le travail. Le **ca
 
 ## 8. Tenir le cahier
 
-Le **Cahier** présente les entrées datées. Filtrez par type : note de travail, essai/run, réunion, échange ou décision. La recherche retrouve du texte, des tags, noms de fichiers et légendes. Cliquez sur une pastille de tag pour filtrer les entrées. **Modifier** corrige une entrée existante ; **Actualiser** relit les fichiers du projet.
+Le **Cahier** présente les entrées datées. Ouvrez **Filtres** pour limiter les entrées par type ou par tag. La recherche retrouve du texte, des tags, noms de fichiers et légendes. Cliquez sur une pastille de tag pour filtrer les entrées. **Modifier** corrige une entrée existante ; **Actions du projet → Actualiser** relit les fichiers du projet.
 
 ![Cahier avec demande, essai et pièces jointes](images/06-notebook.jpg)
 
@@ -186,9 +186,11 @@ Les livraisons numérotées restent disponibles avec leur date, commentaire et l
 
 ## 11. Réutiliser contacts et groupes
 
-Dans **Contacts**, ajoutez un groupe (par exemple un laboratoire), puis ajoutez ou modifiez une fiche de contact. Cochez un ou plusieurs groupes dans **Appartenance aux groupes**. Le tableau **Groupes** indique qui appartient à chaque groupe et le tableau **Contacts** affiche les groupes de chaque personne.
+Dans **Utilisateurs**, cliquez sur un nom pour modifier sa fiche. Un groupe peut exister sans membre. Dans une fiche de contact, choisissez son **Groupe principal**. Dans la fiche d’un groupe, **Ajouter ou déplacer un utilisateur** permet de rattacher une personne déjà enregistrée.
 
-Dans **Nouveau projet**, sélectionnez un contact de l’annuaire, puis cliquez sur l’un des groupes proposés pour remplir le champ **Groupe / laboratoire**. Vous pouvez aussi saisir un autre groupe ou laisser le champ vide. Les projets existants conservent le groupe choisi sur leur fiche. Les associations visibles dans d’anciens projets servent à retrouver leur contexte, et les appartenances se renseignent dans l’annuaire.
+BIOME reprend les couples contact–groupe des anciens projets lorsqu’un seul groupe est connu. Si plusieurs groupes sont possibles, la fiche indique **Groupe à vérifier**. Un rattachement unique déjà renseigné dans l’annuaire reste prioritaire.
+
+Dans **Nouveau projet** ou **Modifier les informations**, sélectionnez l’**Utilisateur principal**. BIOME reprend automatiquement son groupe. Ajoutez d’autres participants sous **Autres utilisateurs du projet**. Pour changer une affiliation, ouvrez la fiche de l’utilisateur dans l’annuaire. Les projets déjà enregistrés conservent leur groupe jusqu’à une nouvelle sélection de l’utilisateur principal.
 
 ![Annuaire de démonstration](images/14-contacts.jpg)
 
@@ -258,7 +260,7 @@ Le total du temps reste la somme de tous les temps saisis, même sans catégorie
 
 La version effectivement ouverte est affichée en haut de la fenêtre. Si une autre version fonctionne encore, fermez ses fenêtres, attendez quelques secondes puis relancez la nouvelle version.
 
-Dans **Contacts**, cliquez sur **Supprimer…**. Une fiche inutilisée peut être retirée après confirmation. Si elle est associée à des projets, la liste des projets concernés est affichée et une fiche de remplacement du même type est obligatoire. Créez-la d’abord si nécessaire. Le bouton **Réattribuer et supprimer** met à jour les noms et l’email du contact dans les projets, puis retire l’ancienne fiche. Les bilans utilisent les nouvelles attributions. Les notes, livraisons et historiques sont conservés. Les projets dans la corbeille restent inchangés ; leur restauration peut réintroduire une ancienne fiche.
+Dans **Utilisateurs**, cliquez sur **Supprimer…**. Une fiche inutilisée peut être retirée après confirmation. Si elle est associée à des projets, la liste des projets concernés est affichée et une fiche de remplacement du même type est obligatoire. Créez-la d’abord si nécessaire. Le bouton **Réattribuer et supprimer** met à jour les noms et l’email du contact dans les projets, puis retire l’ancienne fiche. Les bilans utilisent les nouvelles attributions. Les notes, livraisons et historiques sont conservés. Les projets dans la corbeille restent inchangés ; leur restauration peut réintroduire une ancienne fiche.
 
 ### Fermer BIOME
 

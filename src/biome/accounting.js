@@ -38,7 +38,7 @@ globalThis.biomeText ??= value => value;
       const cell=document.createElement('td');cell.className='accounting-actions';
       if(log.entry_ids?.length){
         const view=document.createElement('button');view.type='button';view.textContent=biomeText("Voir l’entrée");view.dataset.tooltip=biomeText("Corriger cette durée dans l’entrée du cahier à laquelle elle est rattachée.");
-        view.onclick=()=>{showView('notebook');$('#filter').value='all';$('#notebook-search').value='';render(false);const entry=document.getElementById('item-'+log.entry_ids[0]);if(entry){entry.tabIndex=-1;entry.focus();entry.scrollIntoView({block:'center'});}};cell.append(view);
+        view.onclick=()=>{showView('notebook');showNotebookView('entries');$('#clear-search').click();const entry=document.getElementById('item-'+log.entry_ids[0]);if(entry){entry.tabIndex=-1;entry.focus();entry.scrollIntoView({block:'center'});}};cell.append(view);
       }else{
         const edit=document.createElement('button');edit.type='button';edit.textContent=biomeText("Modifier");edit.dataset.tooltip=biomeText("Corriger cette durée autonome ; la version précédente reste dans l’historique.");edit.onclick=()=>openEditor(log);
         const remove=document.createElement('button');remove.type='button';remove.textContent=biomeText("Retirer");remove.dataset.tooltip=biomeText("Retirer cette durée des totaux. La saisie retirée reste dans l’historique du projet.");
@@ -62,9 +62,9 @@ globalThis.biomeText ??= value => value;
     $('#accounting-summary').textContent=(state.time_recorded?duration(state.total_minutes):biomeText("Temps non renseigné"))+' · '+(state.reporting.excluded?biomeText("Hors bilan"):biomeText("Inclus dans les bilans"));
     $('#total').textContent=state.time_recorded?biomeText("Temps renseigné : ")+duration(state.total_minutes):biomeText("Temps non renseigné");
     $('#accounting-time-summary').textContent=(state.time_recorded?duration(state.total_minutes)+biomeText(" au total · ")+duration(state.manual_minutes)+biomeText(" sans entrée liée")+(state.estimated_minutes?' (dont '+duration(state.estimated_minutes)+' d’estimations historiques).':'.'):biomeText("Sans saisie, la durée reste inconnue."));
-    $('#work').replaceChildren();for(const log of state.logs){const line=document.createElement('p');line.textContent=log.date+' · '+duration(log.minutes)+' · '+(log.estimate?'Estimation historique · ':'')+(log.description||biomeText("Saisie de temps"));$('#work').append(line);}
     renderLogs();
   };
+  panel.addEventListener('toggle',()=>$('#open-project-accounting').setAttribute('aria-expanded',String(panel.open)));
   $('#open-project-accounting').onclick=()=>{panel.open=!panel.open;if(panel.open)panel.scrollIntoView({block:'nearest'});};
   $('#manual-time-add').onclick=()=>openEditor();$('#manual-time-cancel').onclick=()=>{resetEditor();feedback('');};
   for(const selector of ['#report-project-excluded','#report-exclusion-reason'])$(selector).addEventListener('input',()=>{if(!scopeDirty)scopeRevision=state.work_revision;scopeDirty=true;});

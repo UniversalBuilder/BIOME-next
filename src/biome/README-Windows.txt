@@ -1,4 +1,4 @@
-BIOME 3.0.0-alpha.19 — Windows portable — préversion de validation
+BIOME 3.0.0-alpha.20 — Windows portable — préversion de validation
 
 Extraire tout le dossier BIOME, puis ouvrir BIOME.exe.
 Conserver le sous-dossier _internal à côté de BIOME.exe.
@@ -20,7 +20,7 @@ Un deuxième lancement ouvre l’instance existante.
 Mise à jour : arrêter BIOME, extraire cette version dans un nouveau dossier de programme, puis rouvrir votre catalogue existant.
 Ne pas placer vos projets dans _internal. Les réglages sont indépendants du programme.
 
-L’interface reste en français dans ce jalon. Le prochain jalon couvre l’anglais par défaut et les fichiers de traduction, y compris erreurs et exports.
+L’interface est disponible en français et en anglais dans Paramètres.
 Cette préversion n’est pas signée numériquement et doit encore être éprouvée sur un autre PC avant une diffusion publique.
 
 Aide : survoler une action ou lui donner le focus au clavier affiche son infobulle. Le bouton ? ouvre les repères de l’écran ou du formulaire en cours. Polices et aide sont incluses hors ligne.

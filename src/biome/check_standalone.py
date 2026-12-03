@@ -60,7 +60,9 @@ def run(executable,msg=None):
             for asset in ['delivery-selector.js','delivery-selector.css']:
                 assert urllib.request.urlopen(url+asset,timeout=10).status==200
             directory=get('api/directory');old=next(x for x in directory['contacts'] if x['name']=='Example person')
-            directory=post('api/directory',{'kind':'contacts','name':'Replacement person','email':'replacement@example.org'})
+            groups=post('api/directory',{'kind':'groups','name':'Replacement lab'})['groups']
+            group=next(item for item in groups if item['name']=='Replacement lab')
+            directory=post('api/directory',{'kind':'contacts','name':'Replacement person','email':'replacement@example.org','group_id':group['id']})
             replacement=next(x for x in directory['contacts'] if x['name']=='Replacement person')
             removal={'kind':'contacts','id':old['id'],'replacement_id':replacement['id']}
             preview=post('api/directory-removal-preview',removal);assert len(preview['projects'])==1
@@ -95,7 +97,7 @@ def run(executable,msg=None):
             assert report['projects_with_time']==1
             assert report['breakdowns']['group']['excluded']==1
             assert report['breakdowns']['group']['items']==[]
-            assert """['group',biomeText("Groupe / laboratoire")],['contact',biomeText("Contact")]""" in page
+            assert """['group',biomeText("Groupe / laboratoire")],['contact',biomeText("Utilisateur")]""" in page
             assert 'report-missing-projects' in page
             with urllib.request.urlopen(url+'api/activity-export?year=2026',timeout=30) as response:packed=response.read()
             with zipfile.ZipFile(io.BytesIO(packed)) as archive:
@@ -118,6 +120,17 @@ def run(executable,msg=None):
             demo=post('api/demo-install',{'destination':str(demo_parent)})
             assert demo['projects']==3 and get('api/workspace')['demo'] is True
             assert len(get('api/projects'))==3
+            demo_directory=get('api/directory')
+            demo_users={user['name']:user for user in demo_directory['contacts']}
+            primary=demo_users['Alex Example']
+            participant=demo_users['Sam Example']
+            assert primary['group_id']!=participant['group_id']
+            joint=post('api/projects',{'title':'Packaged joint project','contact':primary['name'],
+                'use_primary_group':True,'participant_ids':[primary['id'],participant['id']],
+                'request':'Fictional joint request'})
+            assert joint['group']=='Aster Demo Lab'
+            assert joint['participants']==[{'id':participant['id'],'name':participant['name']}]
+            assert get('api/project?project='+joint['key'])['project']['participants']==joint['participants']
             post('api/catalogue-open',{'location':str(catalog)})
             assert len(get('api/projects'))==1 and get('api/workspace').get('demo') is not True
             try:urllib.request.urlopen(urllib.request.Request(url+'api/shutdown',data=b'{}',headers={'X-Biome-Token':'wrong'}),timeout=10)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0-alpha.20 - 2026-12-03
+
+- Manage a primary group for each user with dropdowns in the directory. Use unambiguous links from earlier projects and flag conflicting groups for review.
+- Choose a primary user to fill the project’s group. Add other users, including people from different groups, and find projects by participant.
+- Simplify the notebook and extend the same typography, navigation highlights and action colours across the workspace.
+- Clarify which notebook form is open and make the timeline scrollbar thinner while keeping keyboard access.
+
 ## 3.0.0-alpha.19 - 2026-12-02
 
 - Start with a ten-step guided demo in a separate fictional catalogue and create a first ZIP without configuring Ollama.

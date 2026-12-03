@@ -523,9 +523,9 @@ def update_project_info(root,data):
     if not fields['contact'] and project['format_version']!='1.1':raise ValueError('Contact requis pour ce format de projet')
     if fields['contact_email'] and not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',fields['contact_email']): raise ValueError('Adresse email invalide')
     project=load(root/'biome.json')
-    for key in ['contact_id','group_id']:
+    for key in ['contact_id','group_id','participants']:
         if key in data: fields[key]=data[key]
-    if all(project.get(key,'')==value for key,value in fields.items()): return project
+    if all(project.get(key,[] if key=='participants' else '')==value for key,value in fields.items()): return project
     stamp=datetime.now().astimezone().isoformat()
     updated={**project,**fields,'updated_at':stamp,'info_updated_at':stamp}
     write_json(root/'records/pending-info.json',{'id':'info-'+uuid.uuid4().hex,'previous':project,'updated':updated})
@@ -541,6 +541,8 @@ def recover_project_info(root):
     from project_dates import date_metadata
     dates=date_metadata(root,project)
     lines=['# Project information','','Title: '+project['title'],'','Contact: '+project['contact'],'','Email: '+project.get('contact_email',''),'','Group: '+project.get('group',''),'','Project date: '+(dates['project_date'] or 'Unknown'),'','Known activity date: '+(dates['known_activity_date'] or 'Unknown'),'','Updated: '+project['updated_at'],'']
+    if project.get('participants'):
+        lines+=['## Additional users','',*('- '+user['name'] for user in project['participants']),'']
     atomic(root/'records/project-info.md','\n'.join(lines))
     pending.unlink()
 
@@ -645,14 +647,41 @@ def directory(initial):
     recover_directory(initial)
     path=initial.parent/'.biome-directory.json'
     records=load(path) if path.exists() else {'groups':[],'contacts':[]}
-    # Existing spellings remain separate until an explicit project correction.
-    for root in project_catalog(initial).values():
-        project=load(root/'biome.json')
+    changed=not path.exists()
+    projects=[load(root/'biome.json') for root in project_catalog(initial).values()]
+    by_name={kind:{item['name']:item for item in records[kind]} for kind in ('groups','contacts')}
+    # Keep historical spellings and the project records themselves intact.
+    for project in projects:
         for kind,key in [('groups','group'),('contacts','contact')]:
             name=project.get(key,'').strip()
-            if name and not any(item['name']==name for item in records[kind]):
-                records[kind].append({'id':uuid.uuid4().hex,'name':name,'email':project.get('contact_email','') if kind=='contacts' else ''})
-    write_json(path,records)
+            if name and name not in by_name[kind]:
+                item={'id':uuid.uuid4().hex,'name':name,'email':project.get('contact_email','') if kind=='contacts' else ''}
+                records[kind].append(item)
+                by_name[kind][name]=item
+                changed=True
+    valid={kind:{item['id'] for item in records[kind] if known_label(item['name'])} for kind in by_name}
+    observed={}
+    for project in projects:
+        pair=[]
+        for kind,key in [('contacts','contact'),('groups','group')]:
+            name=project.get(key,'').strip()
+            entry=by_name[kind].get(name) if known_label(name) else None
+            identifier=project.get(key+'_id')
+            pair.append((identifier if identifier in valid[kind] else entry['id']) if entry else None)
+        contact,group=pair
+        if contact and group:
+            observed.setdefault(contact,set()).add(group)
+    for contact in records['contacts']:
+        if 'group_id' in contact:
+            continue
+        changed=True
+        explicit=set(contact.pop('group_ids',[])) & valid['groups']
+        candidates=explicit or observed.get(contact['id'],set())
+        contact['group_id']=next(iter(candidates)) if len(candidates)==1 else None
+        if len(candidates)>1:
+            contact['group_candidates']=sorted(candidates)
+    if changed:
+        write_json(path,records)
     return records
 
 def add_directory_item(initial,data):
@@ -661,24 +690,33 @@ def add_directory_item(initial,data):
     if not isinstance(email,str) or len(email)>254 or (email and not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email)): raise ValueError('Adresse email invalide')
     records=directory(initial);name=name.strip()
     edit_id=data.get('edit_id')
-    group_ids=None
-    if 'group_ids' in data:
-        group_ids=data['group_ids']
-        available={group['id'] for group in records['groups']}
-        if (kind!='contacts' or not isinstance(group_ids,list)
-                or any(not isinstance(group_id,str) or group_id not in available for group_id in group_ids)):
-            raise ValueError('Un groupe sélectionné est introuvable. Rechargez l’annuaire.')
-        group_ids=sorted(set(group_ids))
+    group_id=data.get('group_id')
+    if kind=='contacts' and (not edit_id or 'group_id' in data):
+        selectable=any(group['id']==group_id and known_label(group['name']) for group in records['groups'])
+        if (not edit_id and not selectable) or (group_id is not None and not selectable):
+            raise ValueError('Choisissez un groupe existant pour ce contact.')
+    member=None
+    if data.get('member_id'):
+        member=next((contact for contact in records['contacts'] if contact['id']==data['member_id']),None)
+        if kind!='groups' or not edit_id or member is None or not known_label(name):
+            raise ValueError('Choisissez un contact et un groupe existants.')
+        if member.get('group_id')!=data.get('base_member_group_id'):
+            raise ValueError('Le groupe de ce contact a changé. Rouvrez sa fiche.')
     email=email.strip() if kind=='contacts' else ''
     if any(item['name']==name and item['id']!=edit_id for item in records[kind]): raise ValueError('Ce nom existe déjà dans l’annuaire')
     if edit_id:
         item=next((item for item in records[kind] if item['id']==edit_id),None)
         if item is None: raise ValueError('Élément introuvable dans l’annuaire')
         previous=dict(item)
-        if group_ids is not None:
-            if 'base_group_ids' in data and data['base_group_ids']!=item.get('group_ids',[]):
-                raise ValueError('Les groupes de ce contact ont changé. Rouvrez sa fiche pour les modifier.')
-            item['group_ids']=group_ids
+        if kind=='contacts' and 'group_id' in data:
+            if 'base_group_id' in data and data['base_group_id']!=item.get('group_id'):
+                raise ValueError('Le groupe de ce contact a changé. Rouvrez sa fiche.')
+            item['group_id']=group_id
+            if group_id is not None:
+                item.pop('group_candidates',None)
+        if member is not None:
+            member['group_id']=edit_id
+            member.pop('group_candidates',None)
         item.update(name=name,email=email)
         if name==previous['name'] and email==previous.get('email',''):
             write_json(initial.parent/'.biome-directory.json',records)
@@ -687,17 +725,24 @@ def add_directory_item(initial,data):
         updates=[]
         for project_key,root in project_catalog(initial).items():
             project=load(root/'biome.json')
-            if project.get(key+'_id')==edit_id or (not project.get(key+'_id') and project.get(key)==previous['name']):
-                fields={field:project.get(field,'') for field in ['title','contact','group','contact_email','contact_id','group_id']}
+            primary=project.get(key+'_id')==edit_id or (not project.get(key+'_id') and project.get(key)==previous['name'])
+            participants=project.get('participants',[])
+            secondary=kind=='contacts' and any(user['id']==edit_id for user in participants)
+            if not (primary or secondary):
+                continue
+            fields={field:project.get(field,'') for field in ['title','contact','group','contact_email','contact_id','group_id']}
+            if primary:
                 fields[key]=name;fields[key+'_id']=edit_id
                 if kind=='contacts': fields['contact_email']=item['email']
-                updates.append({'project':project_key,'fields':fields})
+            if secondary:
+                fields['participants']=[{**user,'name':name} if user['id']==edit_id else user for user in participants]
+            updates.append({'project':project_key,'fields':fields})
         write_json(initial.parent/'.biome-directory-pending.json',{'directory':records,'updates':updates})
         recover_directory(initial)
         return records
     item={'id':uuid.uuid4().hex,'name':name,'email':email}
-    if group_ids is not None:
-        item['group_ids']=group_ids
+    if kind=='contacts':
+        item['group_id']=group_id
     records[kind].append(item)
     write_json(initial.parent/'.biome-directory.json',records)
     return records
@@ -715,9 +760,13 @@ def directory_removal_preview(initial,data):
     projects=[]
     for project_key,root in project_catalog(initial).items():
         project=load(root/'biome.json')
-        if project.get(key+'_id')==item['id'] or (not project.get(key+'_id') and project.get(key)==item['name']):
-            projects.append({'key':project_key,'title':project['title'],'fields':{field:project.get(field,'') for field in ['title','contact','group','contact_email','contact_id','group_id']}})
-    members=sorted(contact['id'] for contact in records['contacts'] if item['id'] in contact.get('group_ids',[])) if kind=='groups' else item.get('group_ids',[])
+        primary=project.get(key+'_id')==item['id'] or (not project.get(key+'_id') and project.get(key)==item['name'])
+        participants=project.get('participants',[])
+        secondary=kind=='contacts' and any(user['id']==item['id'] for user in participants)
+        if primary or secondary:
+            fields={field:project.get(field,'') for field in ['title','contact','group','contact_email','contact_id','group_id']}
+            projects.append({'key':project_key,'title':project['title'],'fields':fields,'primary':primary,'participants':participants})
+    members=sorted(contact['id'] for contact in records['contacts'] if contact.get('group_id')==item['id']) if kind=='groups' else [item['group_id']] if item.get('group_id') else []
     revision=hashlib.sha256(json.dumps([item,replacement,projects,members],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     return {'item':item,'replacement':replacement,'projects':projects,'membership_count':len(members),'revision':revision}
 
@@ -729,22 +778,33 @@ def remove_directory_item(initial,data):
     kind=data['kind'];key='contact' if kind=='contacts' else 'group'
     records=directory(initial);replacement=preview['replacement'];updates=[]
     for project in preview['projects']:
-        fields=dict(project['fields']);fields[key]=replacement['name'];fields[key+'_id']=replacement['id']
-        if kind=='contacts':fields['contact_email']=replacement.get('email','')
+        fields=dict(project['fields'])
+        if project['primary']:
+            fields[key]=replacement['name'];fields[key+'_id']=replacement['id']
+            if kind=='contacts':fields['contact_email']=replacement.get('email','')
+        if kind=='contacts' and project['participants']:
+            participants={}
+            for user in project['participants']:
+                if user['id']==data['id']:
+                    user={'id':replacement['id'],'name':replacement['name']}
+                if user['id']!=fields['contact_id']:
+                    participants[user['id']]=user
+            fields['participants']=list(participants.values())
         updates.append({'project':project['key'],'fields':fields})
     records[kind]=[item for item in records[kind] if item['id']!=data['id']]
     if kind=='groups':
         for contact in records['contacts']:
-            groups=set(contact.get('group_ids',[]))
-            if data['id'] not in groups:
-                continue
-            groups.remove(data['id'])
-            if replacement:
-                groups.add(replacement['id'])
-            contact['group_ids']=sorted(groups)
-    elif replacement and preview['item'].get('group_ids'):
+            if contact.get('group_id')==data['id']:
+                contact['group_id']=replacement['id'] if replacement and known_label(replacement['name']) else None
+            if data['id'] in contact.get('group_candidates',[]):
+                candidates=set(contact.pop('group_candidates'))-{data['id']}
+                if replacement and known_label(replacement['name']):
+                    candidates.add(replacement['id'])
+                if candidates:
+                    contact['group_candidates']=sorted(candidates)
+    elif replacement and preview['item'].get('group_id') and not replacement.get('group_id') and not replacement.get('group_candidates'):
         target=next(contact for contact in records['contacts'] if contact['id']==replacement['id'])
-        target['group_ids']=sorted(set(target.get('group_ids',[])) | set(preview['item']['group_ids']))
+        target['group_id']=preview['item']['group_id']
     records.setdefault('history',[]).append({'action':'remove','kind':kind,'item':preview['item'],'replacement':replacement,'projects':[p['key'] for p in preview['projects']],'date':datetime.now().astimezone().isoformat()})
     write_json(initial.parent/'.biome-directory-pending.json',{'directory':records,'updates':updates})
     recover_directory(initial)
@@ -815,7 +875,7 @@ def edit_vocabulary(initial,data):
     recover_vocabularies(initial)
     return records
 
-def bind_directory(initial,data,*,allow_unknown_contact=False):
+def bind_directory(initial,data,*,allow_unknown_contact=False,require_new_contact_group=False):
     for key in ['contact','group']:
         if not isinstance(data.get(key,''),str) or len(data.get(key,''))>200: raise ValueError('Nom invalide')
     email=data.get('contact_email',data.get('email',''))
@@ -823,13 +883,28 @@ def bind_directory(initial,data,*,allow_unknown_contact=False):
     if (not allow_unknown_contact and not data.get('contact','').strip()) or not isinstance(data.get('title'),str) or not data['title'].strip() or len(data['title'])>200: raise ValueError('Titre et contact requis')
     records=directory(initial)
     result=dict(data)
+    users={user['id']:user for user in records['contacts']}
+    participant_ids=data.get('participant_ids',[])
+    if not isinstance(participant_ids,list) or any(not isinstance(user_id,str) or user_id not in users for user_id in participant_ids):
+        raise ValueError('Un participant est introuvable dans l’annuaire.')
+    if data.get('use_primary_group') is True:
+        primary=next((user for user in users.values() if user['name']==data.get('contact','').strip()),None)
+        if primary:
+            group=next((group for group in records['groups'] if group['id']==primary.get('group_id')),None)
+            result['group']=group['name'] if group else ''
     for kind,key in [('groups','group'),('contacts','contact')]:
-        name=data.get(key,'').strip()
+        name=result.get(key,'').strip()
         match=next((item for item in records[kind] if item['name']==name),None)
         if name and match is None:
+            if kind=='contacts' and require_new_contact_group and not known_label(data.get('group','')):
+                raise ValueError('Choisissez un groupe pour créer ce nouveau contact.')
             match={'id':uuid.uuid4().hex,'name':name,'email':email.strip() if kind=='contacts' else ''}
+            if kind=='contacts':
+                match['group_id']=result.get('group_id') if known_label(result.get('group','')) else None
             records[kind].append(match)
         result[key+'_id']=match['id'] if match else None
+    if 'participant_ids' in data:
+        result['participants']=[{'id':user_id,'name':users[user_id]['name']} for user_id in dict.fromkeys(participant_ids) if user_id!=result['contact_id']]
     write_json(initial.parent/'.biome-directory.json',records)
     return result
 
@@ -855,15 +930,17 @@ def create_project(initial,data):
     pid=uuid.uuid4().hex;now=datetime.now().astimezone()
     slug=re.sub(r'[^a-zA-Z0-9]+','-',unicodedata.normalize('NFKD',title).encode('ascii','ignore').decode()).strip('-')[:60] or 'project'
     folder=initial.parent/(now.strftime('%Y-%m-%d')+'_'+slug+'_'+pid[:8])
+    metadata={'format':FORMAT,'format_version':CURRENT_VERSION,'id':'project-'+pid,'example':initial.parent.resolve()==(HERE.parent/'examples').resolve(),'title':title,'description':request,'contact':contact,'contact_email':email,'group':group,'created_at':now.isoformat(),'status':{'value':'Intake'},'metadata':{}}
+    options={key:data[key] for key in ('participant_ids','use_primary_group') if key in data}
+    directory_fields=bind_directory(initial,{**metadata,**options},require_new_contact_group=data.get('require_new_contact_group') is True)
+    metadata.update({key:directory_fields[key] for key in ('contact_id','group_id','group','participants') if key in directory_fields})
     staging=initial.parent/('.creating-'+pid);staging.mkdir()
     for name in ['records','journal','request']: (staging/name).mkdir()
-    metadata={'format':FORMAT,'format_version':CURRENT_VERSION,'id':'project-'+pid,'example':initial.parent.resolve()==(HERE.parent/'examples').resolve(),'title':title,'description':request,'contact':contact,'contact_email':email,'group':group,'created_at':now.isoformat(),'status':{'value':'Intake'},'metadata':{}}
-    metadata.update({key:value for key,value in bind_directory(initial,metadata).items() if key in ['contact_id','group_id']})
     write_json(staging/'biome.json',metadata)
     for name in ['entries','versions','datasets','deliveries']: write_json(staging/('records/'+name+'.json'),[])
     write_json(staging/'records/work-logs.json',{'logs':[]})
     atomic(staging/'request/request.txt',request+'\n')
-    atomic(staging/'README.md','# '+title+'\n\n## Contact\n'+contact+(' — '+email if email else '')+'\n\n## Group\n'+(group or 'Not specified')+'\n\n## Initial request\n'+request+'\n\nThe journal is in journal/. Linked data locations are stored in records/datasets.json.\n')
+    atomic(staging/'README.md','# '+title+'\n\n## Primary user\n'+contact+(' — '+email if email else '')+'\n\n## Group\n'+(metadata['group'] or 'Not specified')+'\n\n## Initial request\n'+request+'\n\nThe journal is in journal/. Linked data locations are stored in records/datasets.json.\n')
     source_date=(imported.get('date') if imported else None) or now.strftime('%Y-%m-%d')
     source_time=(imported.get('time') if imported else None) or now.strftime('%H:%M')
     add_entry(staging,{'type':'exchange','text':request,'date':source_date,'time':source_time,'minutes':None,'tags':'initial-request','attachments':[imported['source'],*imported['images']] if imported else []})
@@ -904,7 +981,7 @@ def project_overview(path,key):
         if item.get('receipt') and item.get('created_at'):
             dates.append(datetime.fromisoformat(item['created_at']).astimezone().replace(tzinfo=None))
     last=max(dates).isoformat() if dates else None
-    return {'key':key,'title':project['title'],'contact':project.get('contact',''),'group':project.get('group',''),'status':project.get('status',{}).get('value',''),'last_activity':last,'created_at':created,'historical':bool(legacy),'guided_demo':project.get('demo') is True and project.get('guided_demo') is True,'entry_count':len(entries),'report_excluded':scope(work)['excluded']}
+    return {'key':key,'title':project['title'],'contact':project.get('contact',''),'group':project.get('group',''),'status':project.get('status',{}).get('value',''),'last_activity':last,'created_at':created,'historical':bool(legacy),'participants':project.get('participants',[]),'guided_demo':project.get('demo') is True and project.get('guided_demo') is True,'entry_count':len(entries),'report_excluded':scope(work)['excluded']}
 
 def activity_report(initial,year=None,start=None,end=None):
     collected=[];years=set();warnings=[]
@@ -941,7 +1018,7 @@ def activity_report(initial,year=None,start=None,end=None):
              'manual_minutes':sum(log['minutes'] for log in work if not log.get('entry_ids')),
              'estimated_minutes':sum(log['minutes'] for log in work if log.get('estimate') is True)}
         row.update({key:project.get('framing',{}).get(key,[]) for key in ['software','modalities','topics']})
-        row.update(group_id=project.get('group_id'),contact_id=project.get('contact_id'))
+        row.update(group_id=project.get('group_id'),contact_id=project.get('contact_id'),participants=project.get('participants',[]))
         if policy['excluded']:
             excluded.append({**row,'reason':policy['reason']})
             continue
@@ -953,7 +1030,8 @@ def activity_report(initial,year=None,start=None,end=None):
             'monthly_minutes':[{'month':month,'minutes':minutes} for month,minutes in sorted(monthly.items())],
             'start':first.isoformat(),'end':last.isoformat(),
             'group_count':len({row.get('group_id') or row['group'] for row in rows if known_label(row['group'])}),
-            'contact_count':len({row.get('contact_id') or row['contact'] for row in rows if known_label(row['contact'])}),
+            'contact_count':len({row.get('contact_id') or row['contact'] for row in rows if known_label(row['contact'])}
+                                | {user['id'] for row in rows for user in row['participants']}),
             'year':chosen,'years':sorted(years|{chosen},reverse=True),'projects':rows,'excluded_projects':excluded,
             'scope':{'catalogue_projects':len(catalogue),'period_projects':period_count,'included_projects':len(rows),'excluded_projects':len(excluded)},
             'total_minutes':sum(row['minutes'] for row in timed_rows),'projects_with_time':len(timed_rows),
@@ -975,7 +1053,7 @@ def export_activity(report):
     tables['excluded-projects.csv']=[['Project','Group','Contact','Reason','Recorded minutes in period']]+[[row['title'],row['group'],row['contact'],row['reason'],row['minutes'] if row['minutes'] is not None else ''] for row in report.get('excluded_projects',[])]
     tables['scope.csv']=[['Population','Projects','Rule'],['Included projects',len(report['projects']),'Documented activity in period, not manually excluded'],['Explicitly excluded',len(report.get('excluded_projects',[])),'Removed from all totals and charts'],['Duration recorded',report.get('projects_with_time',sum(row['minutes'] is not None for row in report['projects'])),'Includes explicitly recorded zero'],['Duration unknown',sum(row['minutes'] is None for row in report['projects']),'Excluded from duration statistics']]
     esc=lambda value:html.escape(str(value))
-    page=['<!doctype html><html lang="fr"><meta charset="utf-8"><title>BIOME — Bilan d’activité</title><style>body{font:15px system-ui;max-width:1100px;margin:40px auto;padding:20px;color:#20242a}table{border-collapse:collapse;width:100%;margin:20px 0}th,td{text-align:left;border-bottom:1px solid #ccc;padding:9px;overflow-wrap:anywhere}th{background:#eee}h2{margin-top:35px}@media print{button{display:none}thead{display:table-header-group}tr{break-inside:avoid}body{margin:0;font-size:10pt}}</style><button onclick="window.print()">Imprimer / enregistrer en PDF</button><h1>Bilan d’activité BIOME</h1>', '<p>Période : '+esc(report['start'])+' au '+esc(report['end'])+' (dates incluses).</p>', '<p>'+esc(report['total_minutes']//60)+' h '+esc(report['total_minutes']%60)+' min renseignées · '+esc(len(report['projects']))+' projets · '+esc(report['group_count'])+' groupes · '+esc(report['contact_count'])+' contacts.</p>', '<p>Temps humain saisi à la date des séances. Une valeur vide signifie un temps non renseigné, pas zéro travail. '+esc(report['entries_without_time'])+' entrées sans saisie de temps associée. Les catégories et statuts sont les valeurs actuelles des projets. Un projet peut compter dans plusieurs catégories scientifiques ; ne pas additionner ces nombres. Aucune répartition des heures par logiciel n’est supposée.</p>']
+    page=['<!doctype html><html lang="fr"><meta charset="utf-8"><title>BIOME — Bilan d’activité</title><style>body{font:15px system-ui;max-width:1100px;margin:40px auto;padding:20px;color:#20242a}table{border-collapse:collapse;width:100%;margin:20px 0}th,td{text-align:left;border-bottom:1px solid #ccc;padding:9px;overflow-wrap:anywhere}th{background:#eee}h2{margin-top:35px}@media print{button{display:none}thead{display:table-header-group}tr{break-inside:avoid}body{margin:0;font-size:10pt}}</style><button onclick="window.print()">Imprimer / enregistrer en PDF</button><h1>Bilan d’activité BIOME</h1>', '<p>Période : '+esc(report['start'])+' au '+esc(report['end'])+' (dates incluses).</p>', '<p>'+esc(report['total_minutes']//60)+' h '+esc(report['total_minutes']%60)+' min renseignées · '+esc(len(report['projects']))+' projets · '+esc(report['group_count'])+' groupes · '+esc(report['contact_count'])+' utilisateurs.</p>', '<p>Temps humain saisi à la date des séances. Une valeur vide signifie un temps non renseigné, pas zéro travail. '+esc(report['entries_without_time'])+' entrées sans saisie de temps associée. Les catégories et statuts sont les valeurs actuelles des projets. Un projet peut compter dans plusieurs catégories scientifiques ; ne pas additionner ces nombres. Aucune répartition des heures par logiciel n’est supposée.</p>']
     if not any(row['minutes'] is not None for row in report['projects']):
         page=[item.replace(esc(report['total_minutes']//60)+' h '+esc(report['total_minutes']%60)+' min renseignées', 'Temps non renseigné') for item in page]
     page.append('<p>'+str(len(report.get('excluded_projects',[])))+' projet(s) exclus volontairement de tous les indicateurs. '+str(sum(row['minutes'] is not None for row in report['projects']))+' projet(s) avec temps renseigné sur '+str(len(report['projects']))+' retenus. Dont '+str(report.get('estimated_minutes',0))+' minutes d’estimations historiques, attribuées à leur date de rattachement.</p>')
