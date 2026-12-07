@@ -94,6 +94,13 @@ class ProjectDataFolderTest(unittest.TestCase):
             self.assertEqual(Path(created['location']),self.parent/self.name/'01_raw')
             with urllib.request.urlopen(url+'/api/project',timeout=10) as response:result=json.load(response)
             self.assertEqual(result['data_folder']['structured']['id'],created['id'])
+            probe=urllib.request.Request(url+'/api/dataset-access',data=json.dumps({'id':created['id']}).encode(),
+                                         headers={'X-Biome-Token':token,'Content-Type':'application/json'})
+            with urllib.request.urlopen(probe,timeout=10) as response:
+                self.assertEqual(json.load(response)['state'], 'accessible')
+            Path(created['location']).rmdir()
+            with urllib.request.urlopen(probe,timeout=10) as response:
+                self.assertEqual(json.load(response)['state'], 'missing')
         finally:
             process.terminate();process.wait(timeout=10);process.stdout.close()
 

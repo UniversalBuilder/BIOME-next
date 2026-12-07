@@ -34,6 +34,16 @@ def run(executable,msg=None):
             assert get('api/about')['version']==VERSION
             with urllib.request.urlopen(url+'favicon.ico',timeout=10) as response:
                 assert response.headers['Content-Type']=='image/x-icon' and response.read()[:4]==b'\x00\x00\x01\x00'
+            with urllib.request.urlopen(url+'project-request-en.pdf',timeout=10) as response:
+                assert response.headers['Content-Type']=='application/pdf'
+                blank_request=response.read()
+                assert blank_request.startswith(b'%PDF-')
+            try:
+                post('api/request-preview',{'name':'blank.pdf','content':base64.b64encode(blank_request).decode()})
+            except urllib.error.HTTPError as error:
+                assert error.code==400 and 'est vide' in json.load(error)['error']
+            else:
+                raise AssertionError('A blank PDF was accepted as a completed request')
             # Check packaged UI/font assets as well as backend functionality.
             source=Path(__file__).resolve().parent
             for asset,mime in [('interface.css','text/css'),('interface.js','application/javascript'),('accounting.js','application/javascript')]+[(f'fonts/roboto-latin-{weight}-normal.woff2','font/woff2') for weight in [400,500,600,700]]:
@@ -47,8 +57,19 @@ def run(executable,msg=None):
             instance=(state/'instance.json').read_bytes()
             again=subprocess.run([str(exe),'--no-browser','--state-dir',str(state)],timeout=15,creationflags=0x08000000)
             assert again.returncode==0 and (state/'instance.json').read_bytes()==instance and process.poll() is None
-            item=post('api/projects',{'title':'Standalone synthetic','contact':'Example person','request':'Synthetic request'})
+            from pypdf import PdfWriter
+            writer=PdfWriter(clone_from=io.BytesIO(blank_request))
+            fields={'title':'Standalone synthetic','contact':'Example person','request':'Synthetic request','metrics':'Count per image'}
+            writer.update_page_form_field_values(None,{'biome_request_v2_en_'+name:value for name,value in fields.items()},auto_regenerate=False)
+            completed=io.BytesIO()
+            writer.write(completed)
+            preview=post('api/request-preview',{'name':'request.pdf','content':base64.b64encode(completed.getvalue()).decode()})
+            assert preview['text']==fields['request'] and preview['suggestions']['metrics']==fields['metrics']
+            item=post('api/projects',{**preview['suggestions'],'request':preview['text'],'source':preview['source']})
             key=item['key'];query='?project='+key
+            imported=get('api/project'+query)
+            assert imported['project']['framing']['metrics']==fields['metrics']
+            assert imported['entries'][0]['attachments'][0]['original_name']=='request.pdf'
             text='<p><strong>Local session</strong></p><ul><li>Review images</li></ul>'
             note=post('api/entries'+query,{'type':'note','text':text,'body_format':'rich','tags':'review','date':'2026-10-15','time':'10:00','minutes':15})
             post('api/next-step'+query,{'base_next_step':'','next_step':'Review images'})

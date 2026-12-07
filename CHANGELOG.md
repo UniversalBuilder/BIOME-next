@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-alpha.21 - 2026-12-07
+
+- Fillable French and English project request PDFs with examples, editable import into the project scope, and preservation of the submitted PDF.
+- Clearer project actions and navigation, compact editors, visible storage locations and access checks, and reorganized directory, reports, catalogue, settings, and deliveries.
+
 ## 3.0.0-alpha.20 - 2026-12-03
 
 - Manage a primary group for each user with dropdowns in the directory. Use unambiguous links from earlier projects and flag conflicting groups for review.

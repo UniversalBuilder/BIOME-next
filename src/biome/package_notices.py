@@ -7,7 +7,7 @@ from pathlib import Path
 
 def collect(destination):
     target=Path(destination)/'THIRD-PARTY';target.mkdir(exist_ok=True)
-    names=['reportlab','pillow','python-oxmsg','olefile','click','typing_extensions','tzdata','charset-normalizer','pyinstaller']
+    names=['reportlab','pypdf','pillow','python-oxmsg','olefile','click','typing_extensions','tzdata','charset-normalizer','pyinstaller']
     lines=['BIOME — embedded components and licenses','Python: https://docs.python.org/3/license.html','PyInstaller bootloader redistribution exception: https://pyinstaller.org/en/stable/license.html','']
     for name in names:
         dist=metadata.distribution(name);lines.append(name+' '+dist.version+' — '+(dist.metadata.get('License-Expression') or dist.metadata.get('License') or 'See package license'))

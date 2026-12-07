@@ -1,6 +1,6 @@
 # BIOME-next — guide illustré
 
-Version 3.0.0-alpha.20 · Windows · 3 décembre 2026
+Version 3.0.0-alpha.21 · Windows · 7 décembre 2026
 
 BIOME-next poursuit le développement de [BIOME 2.x](https://github.com/UniversalBuilder/BIOME), avec une architecture documentaire remaniée. L’ancien dépôt conserve l’historique ; le développement actif se poursuit ici. Choisissez Français ou English dans Paramètres, puis rechargez la page. BIOME mémorise la langue pour cette installation.
 
@@ -52,7 +52,7 @@ Sauvegardez séparément le catalogue et les originaux. Déplacer le catalogue n
 
 ## 1. Installer et démarrer
 
-Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.20), téléchargez `BIOME-Windows-portable-3.0.0-alpha.20.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
+Depuis la [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.21), téléchargez `BIOME-Windows-portable-3.0.0-alpha.21.zip`. Extrayez tout le ZIP dans un dossier où vous pouvez écrire, puis ouvrez `BIOME/BIOME.exe`. Gardez le dossier `_internal` avec l’exécutable. Aucun Python ni serveur à installer. Chrome ou Edge fournit la fenêtre dédiée, sans les onglets du navigateur habituel.
 
 Au premier démarrage, BIOME propose trois choix : créer un catalogue vide, ouvrir un catalogue existant, ou installer la démo. Les démarrages suivants rouvrent le dernier catalogue accessible. Fermez la dernière fenêtre dédiée pour quitter BIOME.
 
@@ -86,7 +86,14 @@ Cliquez sur **Nouveau projet**. Saisissez un titre court, le contact et la deman
 
 ![Formulaire de création d’un projet](images/04-new-project.jpg)
 
-### Importer une demande structurée
+### Partir d’un formulaire PDF
+
+1. Dans **Nouveau projet**, téléchargez le formulaire vierge en français ou en anglais et envoyez-le au demandeur.
+2. Le demandeur remplit les champs dans un lecteur PDF, enregistre le fichier et vous renvoie cette copie (5 Mo maximum). La commande **Imprimer en PDF** peut supprimer les champs lisibles par BIOME.
+3. Sélectionnez le fichier renvoyé et cliquez sur **Préremplir le projet**. Le formulaire guide le demandeur à l’aide d’un exemple de comptage de noyaux, de la question de départ jusqu’à la validation. Relisez les réponses proposées, dont les mesures, les caractéristiques des données, les logiciels, le résultat attendu et la prochaine étape. Elles alimentent le **Cadrage du projet**. BIOME reprend le groupe principal d’un utilisateur reconnu et signale les collaborateurs dont l’adresse n’a pas de correspondance unique.
+4. Créez le projet. Le PDF reçu est conservé avec la première entrée du cahier et figure dans **Fichiers**. Si vous n’avez pas lié de dossier existant, BIOME propose de choisir où créer le dossier des gros fichiers. Vous pouvez le faire plus tard depuis **Fichiers**.
+
+### Importer une demande depuis un e-mail ou du texte
 
 Ce préremplissage est déterministe : il attend des libellés explicites comme `Project title`, `Contact Email` ou `Research group`. Choisissez un `.msg`, `.eml`, `.txt` ou collez les réponses d’un formulaire. Vérifiez les propositions avant création. Les valeurs déjà saisies sont préservées. Un email libre reste conservé comme texte ; il n’est pas analysé par une IA pour deviner les coordonnées, l’objectif ou le groupe.
 

@@ -58,6 +58,17 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                 elif route in ['/interface.css','/interface.js','/accounting.js']:
                     filename=route[1:]
                     self.send(200,(HERE/filename).read_text(encoding='utf-8'),'text/css; charset=utf-8' if filename.endswith('.css') else 'application/javascript; charset=utf-8')
+                elif route in ['/project-request-fr.pdf', '/project-request-en.pdf']:
+                    from project_request_pdf import blank_form
+                    filename = route[1:]
+                    raw = blank_form('en' if filename.endswith('-en.pdf') else 'fr')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/pdf')
+                    self.send_header('Content-Disposition', f'attachment; filename="BIOME-{filename}"')
+                    self.send_header('Content-Length', str(len(raw)))
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.end_headers()
+                    self.wfile.write(raw)
                 elif route in {f'/fonts/roboto-latin-{weight}-normal.woff2' for weight in [400,500,600,700]}:
                     raw=(HERE/'fonts'/route.rsplit('/',1)[1]).read_bytes()
                     self.send_response(200);self.send_header('Content-Type','font/woff2');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','public, max-age=86400');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw)
@@ -148,7 +159,7 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
             if route=='/api/shutdown' and desktop:
                 if self.headers.get('X-Biome-Token')!=token: return self.send(403,'{}')
                 self.send(200,'{}');threading.Thread(target=httpd.shutdown,daemon=True).start();return
-            if route not in ['/api/project-language','/api/translate-project','/api/summarize-timeline','/api/ollama-models','/api/ollama-note','/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
+            if route not in ['/api/project-language','/api/translate-project','/api/summarize-timeline','/api/ollama-models','/api/ollama-note','/api/preferences','/api/accounting','/api/open-entry-file','/api/next-step','/api/pinned-note','/api/open-window','/api/dataset-access','/api/create-data-folder','/api/open-project-data-folder','/api/directory-removal-preview','/api/directory-remove','/api/catalogue-create','/api/catalogue-open','/api/demo-install','/api/project-trash','/api/project-restore','/api/relocate-catalogue','/api/diagnostics-start','/api/entries','/api/datasets','/api/select-data','/api/deliveries','/api/import-preview','/api/projects','/api/framing','/api/project-info','/api/directory','/api/vocabularies','/api/request-preview','/api/workspace','/api/backup','/api/restore','/api/receive-preview','/api/receive-data','/api/open-dataset']: return self.send(404,'{}')
             if self.headers.get('X-Biome-Token')!=token:
                 return self.send(403,json.dumps({'error':'Cette page utilise une ancienne session. Copiez votre note, puis rechargez la page.'}))
             try:
@@ -310,6 +321,18 @@ def serve(root,port,settings=None,*,state_dir=None,on_ready=None,desktop=False,s
                 if route=='/api/receive-data':
                     from data_receipts import receive_data
                     return self.send(201,json.dumps(receive_data(root,data),ensure_ascii=False))
+                if route=='/api/dataset-access':
+                    from diagnostics import check_external
+                    from data_receipts import dataset_path
+                    item = next((record for record in store.load(root/'records/datasets.json')
+                                 if record['id'] == data.get('id')), None)
+                    if not item:
+                        raise ValueError('Référence introuvable')
+                    location = item['location']
+                    if not location.lower().startswith(('http:', 'https:')):
+                        location = str(dataset_path(root, item))
+                    result = check_external({'location': location})
+                    return self.send(200,json.dumps({'state': result['state']}))
                 if route=='/api/create-data-folder':
                     from data_folders import create_data_folder
                     return self.send(201,json.dumps(create_data_folder(root,data),ensure_ascii=False))

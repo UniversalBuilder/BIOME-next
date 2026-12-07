@@ -1,6 +1,6 @@
 # BIOME-next — illustrated user guide
 
-3.0.0-alpha.20 · Windows x64 · December 3, 2026
+3.0.0-alpha.21 · Windows x64 · December 7, 2026
 
 BIOME-next continues [BIOME 2.x](https://github.com/UniversalBuilder/BIOME) with a redesigned, folder-based architecture. Development continues in this repository. Choose French or English in Settings and reload the page. BIOME remembers the interface language for this installation. This guide also references some French control names. A [detailed French guide](guide-utilisateur.fr.md) is also available.
 
@@ -50,7 +50,7 @@ Back up original data separately from the catalogue. Referencing a folder does n
 
 ## 1. Install and start
 
-Download `BIOME-Windows-portable-3.0.0-alpha.20.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.20), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
+Download `BIOME-Windows-portable-3.0.0-alpha.21.zip` from the [release](https://github.com/UniversalBuilder/BIOME-next/releases/tag/v3.0.0-alpha.21), extract the entire archive and launch `BIOME/BIOME.exe`. Keep `_internal` beside the executable. No separate Python installation is needed. Chrome or Edge provides the dedicated application window. This preview is unsigned.
 
 On first launch, create a catalogue, open an existing one or install the demo. Subsequent launches remember the selected catalogue. Close the last dedicated window to quit BIOME.
 
@@ -82,7 +82,16 @@ In **Catalogue**, **Créer un catalogue…** asks for a name and parent folder a
 
 ![Project creation](images/04-new-project.jpg)
 
-**Importer une demande structurée** accepts `.msg`, `.eml`, `.txt` or pasted form answers with explicit labels such as `Project title`, `Contact Email` and `Research group`. It preserves already-filled fields. This is not AI extraction from free-form email: unstructured email text is retained, while identity fields require review and manual completion.
+### Start from a PDF form
+
+1. In **New project**, download the blank French or English form and send it to the requester.
+2. The requester fills it in using a PDF reader, saves the file and sends you that copy (up to 5 MB). Printing to PDF can remove the fields BIOME reads.
+3. Select the returned file and choose **Fill in project from PDF**. A running example about counting nuclei guides the requester from the initial question to validation. Review the suggested answers, including measurements, data characteristics, software, expected output and next steps. They are saved in the **Project scope**. BIOME uses the primary group of a recognized user and flags collaborators without a unique email match.
+4. Create the project. The completed PDF is attached to the first notebook entry and listed under **Files**. If you have yet to link an existing data folder, BIOME offers to create one where you choose. You can also do this later from **Files**.
+
+### Import a request from email or text
+
+Import `.msg`, `.eml`, `.txt` or paste form answers with labels such as `Project title`, `Contact Email` and `Research group`. Fields you entered are preserved. For free-form email, BIOME retains the text for you to review and enter the project details.
 
 ![Structured request import](images/05-request-import.jpg)
 

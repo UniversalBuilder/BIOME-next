@@ -5,6 +5,9 @@ FORMAT = 'biome-project'
 CURRENT_VERSION = '1.1'
 READABLE_VERSIONS = frozenset({'0.1-draft', '1.0', CURRENT_VERSION})
 STATUSES = frozenset({'Intake', 'Active', 'Review', 'Completed', 'OnHold'})
+FRAMING_TEXT_FIELDS = ('objective', 'deliverable', 'next_step', 'validation',
+                       'metrics', 'data_description', 'data_formats', 'data_quality')
+FRAMING_ACTIVITIES = ('consulting', 'training', 'development', 'analysis')
 
 
 def validate_project(project):
@@ -38,10 +41,10 @@ def validate_project(project):
         framing = project['framing']
         if not isinstance(framing, dict):
             raise ValueError('Cadrage invalide.')
-        for key in ['objective', 'deliverable', 'next_step', 'validation', 'activity_type']:
+        for key in (*FRAMING_TEXT_FIELDS, 'activity_type'):
             if key in framing and not isinstance(framing[key], str):
                 raise ValueError('Champ de cadrage invalide : ' + key)
-        if framing.get('activity_type', '') not in ['', 'consulting', 'training', 'development', 'analysis']:
+        if framing.get('activity_type', '') not in ('', *FRAMING_ACTIVITIES):
             raise ValueError('Type d’intervention invalide.')
         for key in ['software', 'modalities', 'topics']:
             if key in framing and (not isinstance(framing[key], list) or any(not isinstance(value, str) or not value.strip() for value in framing[key])):

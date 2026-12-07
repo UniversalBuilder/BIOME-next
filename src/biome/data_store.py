@@ -13,8 +13,9 @@ from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 from datetime import datetime
 from storage import load, atomic, write_json, safe_file, publish_directory
-from project_format import FORMAT, CURRENT_VERSION
+from project_format import FORMAT, CURRENT_VERSION, FRAMING_ACTIVITIES, FRAMING_TEXT_FIELDS
 from data_receipts import dataset_path, write_companion, recover_receipt
+from project_request_pdf import is_pdf_request, read_form
 
 HERE = Path(__file__).resolve().parent
 
@@ -264,6 +265,8 @@ def preview_import(data):
     return {'text':text,'date':stamp.strftime('%Y-%m-%d') if stamp else None,'time':stamp.strftime('%H:%M') if stamp else None,'images':images,'warnings':warnings,'source':{'name':name,'content':base64.b64encode(raw).decode(),'role':'attachment','caption':'Message source importé'}}
 
 def preview_request(data):
+    if is_pdf_request(data):
+        return read_form(data)
     preview=preview_import(data)
     labels={'contact email':'email','email de contact':'email','contact name':'contact','nom du contact':'contact','your name and research group':'combined','research group':'group','groupe de recherche':'group','project title':'title','titre du projet':'title'}
     lines=[line.strip().rstrip(':').strip() for line in preview['text'].splitlines() if line.strip()]
@@ -553,19 +556,25 @@ def update_framing(root,data):
         raise ValueError('La prochaine étape a changé depuis l’ouverture du formulaire. Copiez vos modifications puis rouvrez le cadrage.')
     status=data.get('status')
     if status not in ['Intake','Active','Review','Completed','OnHold','Unknown']: raise ValueError('Statut invalide')
+    return write_framing(root,project,checked_framing(data,current),status)
+
+
+def checked_framing(data, current):
     fields={}
-    for key in ['objective','deliverable','next_step','validation']:
-        value=data.get(key,'')
-        if not isinstance(value,str) or len(value)>2000: raise ValueError('Texte attendu, maximum 2000 caractères par champ')
-        fields[key]=value.strip()
+    for key in FRAMING_TEXT_FIELDS:
+        if key in data or key in current or key in ('objective', 'deliverable', 'next_step', 'validation'):
+            value=data.get(key, current.get(key,''))
+            if not isinstance(value,str) or len(value)>2000:
+                raise ValueError('Texte attendu, maximum 2000 caractères par champ')
+            fields[key]=value.strip()
     activity=data.get('activity_type','')
-    if activity not in ['','consulting','training','development','analysis']: raise ValueError('Type d’intervention invalide')
+    if activity not in ('', *FRAMING_ACTIVITIES): raise ValueError('Type d’intervention invalide')
     fields['activity_type']=activity
     for key in ['software','modalities','topics']:
         values=data.get(key,current.get(key,[]))
         if not isinstance(values,list) or len(values)>20 or any(not isinstance(v,str) or not v.strip() or len(v)>100 for v in values): raise ValueError('Catégories invalides, maximum 20 valeurs par liste')
         fields[key]=list(dict.fromkeys(v.strip() for v in values))
-    return write_framing(root,project,fields,status)
+    return fields
 
 def update_next_step(root,data):
     project=load(root/'biome.json')
@@ -926,11 +935,22 @@ def create_project(initial,data):
     imported=None
     if data.get('source') is not None:
         if not isinstance(data['source'],dict): raise ValueError('Message source invalide')
-        imported=preview_import(data['source'])
+        source=data['source']
+        imported=read_form(source) if is_pdf_request(source) else preview_import(source)
+    framing = {key: value for key, value in checked_framing(data, {}).items() if value}
+    if any(key in framing for key in VOCABULARIES):
+        vocabulary = vocabularies(initial)
+        for key in VOCABULARIES.keys() & framing.keys():
+            known = {item['name'].casefold(): item['name'] for item in vocabulary[key]}
+            if key == 'modalities' and 'confocal microscopy' in known:
+                known.setdefault('microscopie confocale', known['confocal microscopy'])
+            framing[key] = list(dict.fromkeys(known.get(name.casefold(), name) for name in framing[key]))
     pid=uuid.uuid4().hex;now=datetime.now().astimezone()
     slug=re.sub(r'[^a-zA-Z0-9]+','-',unicodedata.normalize('NFKD',title).encode('ascii','ignore').decode()).strip('-')[:60] or 'project'
     folder=initial.parent/(now.strftime('%Y-%m-%d')+'_'+slug+'_'+pid[:8])
     metadata={'format':FORMAT,'format_version':CURRENT_VERSION,'id':'project-'+pid,'example':initial.parent.resolve()==(HERE.parent/'examples').resolve(),'title':title,'description':request,'contact':contact,'contact_email':email,'group':group,'created_at':now.isoformat(),'status':{'value':'Intake'},'metadata':{}}
+    if framing:
+        metadata['framing'] = framing
     options={key:data[key] for key in ('participant_ids','use_primary_group') if key in data}
     directory_fields=bind_directory(initial,{**metadata,**options},require_new_contact_group=data.get('require_new_contact_group') is True)
     metadata.update({key:directory_fields[key] for key in ('contact_id','group_id','group','participants') if key in directory_fields})

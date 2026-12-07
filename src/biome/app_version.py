@@ -1,3 +1,3 @@
 """Version of the folder-based BIOME redesign, separate from legacy BIOME 2.x."""
-VERSION='3.0.0-alpha.20'
+VERSION='3.0.0-alpha.21'
 CHANNEL='development-preview'

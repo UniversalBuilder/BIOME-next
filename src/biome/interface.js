@@ -125,11 +125,11 @@ function enterDemoStage(stage) {
   } else {
     saveDemoTour({stage});
   }
-  q('#framing-form').hidden = true;
+  setEditorOpen('framing-form', false);
   if (stage === 'group' || stage === 'contact') {
     if (q('#directory-view').hidden) q('#open-directory').click();
   } else if (stage === 'project') {
-    q('#new-project-form').hidden = true;
+    setEditorOpen('new-project-form', false);
     showSpace('#home');
   }
   else if (stage === 'report') q('#open-report').click();
@@ -196,7 +196,7 @@ function demoProjectDraft(payload) {
   const draft = demoDraft('project');
   if (!draft || draft.createdProjectKey || payload.contact.trim() !== draft.contact.name) return;
   if (payload.group.trim() !== draft.group.name) {
-    throw new Error(biomeText('Pour cet exercice, sélectionnez le groupe proposé pour le utilisateur fictif.'));
+    throw new Error(biomeText('Pour cet exercice, sélectionnez le groupe proposé pour l’utilisateur fictif.'));
   }
   return draft;
 }
@@ -1130,6 +1130,7 @@ function guideFeedback(id, text) {
 function resetProjectGuide() {
   guideGeneration++;
   q('#project-guide').inert = true;
+  q('#project-next').inert = true;
   for (const id of ['#next-step', '#pin']) {
     q(id + '-form').hidden = true;
     q(id + '-save').disabled = false;
@@ -1141,11 +1142,32 @@ function resetProjectGuide() {
   q('#pinned-notes').replaceChildren();
 }
 
+const projectStatusHints = {
+  Intake: 'Le périmètre du projet reste à préciser.',
+  Preparing: 'Précisez ce qu’il faut préparer.',
+  Active: 'Consignez l’action à reprendre.',
+  Review: 'Les résultats sont à vérifier.',
+  Completed: 'Retrouvez les versions transmises.',
+  OnHold: 'Précisez ce qui permettra de reprendre.',
+  'On Hold': 'Précisez ce qui permettra de reprendre.',
+};
+
 function renderProjectGuide() {
   const step = data.project.framing?.next_step;
-  q('#next-step-value').textContent = step || biomeText("Aucune prochaine étape définie.");
+  const state = data.project.status.value;
+  const hint = projectStatusHints[state];
+  const status = q('#project-status');
+  if (hint) {
+    status.setAttribute('data-tooltip', biomeText(hint));
+    status.tabIndex = 0;
+  } else {
+    status.removeAttribute('data-tooltip');
+    status.removeAttribute('tabindex');
+  }
+  q('#next-step-value').textContent = step || biomeText(hint || 'Aucune prochaine étape définie.');
   q('#next-step-value').classList.toggle('muted', !step);
-  q('#next-step-edit').textContent = step ? biomeText("Modifier l’étape") : biomeText("Définir une étape");
+  const actions = {Intake: 'Cadrer le projet', Completed: 'Voir les livraisons'};
+  q('#next-step-edit').textContent = biomeText(step ? 'Modifier l’étape' : actions[state] || 'Définir une étape');
   renderPinnedNotes();
 }
 
@@ -1157,6 +1179,14 @@ function closeNextStep() {
 
 q('#next-step-edit').onclick = () => {
   nextStepBase = data.project.framing?.next_step || '';
+  if (!nextStepBase && data.project.status.value === 'Intake') {
+    q('#edit-framing').click();
+    return;
+  }
+  if (!nextStepBase && data.project.status.value === 'Completed') {
+    showView('deliveries', true);
+    return;
+  }
   q('#next-step-text').value = nextStepBase;
   guideFeedback('#next-step-feedback', '');
   q('#next-step-edit').hidden = true;
@@ -1172,7 +1202,7 @@ async function saveGuideChange(button, route, payload, feedback, onSaved) {
   const generation = guideGeneration;
   const key = projectKey;
   const stillCurrent = () => guideGeneration === generation && projectKey === key;
-  const card = button.closest('.guide-card');
+  const card = button.closest('.guide-card, #project-next');
   card.inert = true;
   button.disabled = true;
   guideFeedback(feedback, '');
@@ -1306,7 +1336,7 @@ q('#pin-form').onsubmit = event => {
     'cancel-project': biomeText("Fermer le formulaire de création sans créer de projet."),
     'refresh-projects': biomeText("Relire le catalogue pour afficher les projets et leurs dernières informations."),
     'back-directory': biomeText("Revenir à la liste des projets du catalogue."),
-    'directory-save': biomeText("Enregistrer le utilisateur ou le groupe saisi dans l’annuaire."),
+    'directory-save': biomeText("Enregistrer l’utilisateur ou le groupe saisi dans l’annuaire."),
     'directory-cancel': biomeText("Quitter la modification de cette fiche sans enregistrer les changements saisis."),
     'vocabulary-save': biomeText("Enregistrer cette valeur dans la liste de catégories sélectionnée."),
     'vocabulary-cancel': biomeText("Quitter la modification de la catégorie sans enregistrer les changements saisis."),
@@ -1314,7 +1344,7 @@ q('#pin-form').onsubmit = event => {
     'refresh-report': biomeText("Recalculer le bilan pour la période et les filtres actuellement sélectionnés."),
     'back-projects': biomeText("Revenir au catalogue sans supprimer le projet ouvert."),
     'reload': biomeText("Recharger le projet depuis son dossier. Enregistrez vos modifications en cours avant de continuer."),
-    'edit-info': biomeText("Corriger le titre, le utilisateur, le groupe ou les dates du projet."),
+    'edit-info': biomeText("Corriger le titre, l’utilisateur, le groupe ou les dates du projet."),
     'edit-framing': biomeText("Définir l’objectif, le livrable, le statut, l’intervention et les catégories scientifiques."),
     'delete-project': biomeText("Préparer le retrait du projet vers la corbeille BIOME. Une confirmation sera demandée."),
     'info-date-suggest': biomeText("Proposer une date à partir des informations disponibles ; vérifiez-la avant d’enregistrer."),
@@ -1388,7 +1418,7 @@ q('#pin-form').onsubmit = event => {
     'ds-expand': biomeText("Afficher l’image en grand pour vérifier son contenu."),
   };
   const screens = {
-    projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un utilisateur et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, le utilisateur ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},
+    projects: {title:biomeText("Retrouver et commencer un projet"), intro:biomeText("Le catalogue rassemble vos dossiers documentaires. Les filtres changent la liste affichée ; les indicateurs comptent toujours le catalogue complet."), actions:[[biomeText("Nouveau projet"),biomeText("Renseignez un titre, un utilisateur et la demande. Le projet sera créé « À cadrer », puis ouvert dans le cahier.")],['Recherche + statut',biomeText("Cherchez dans le titre, l’utilisateur ou le groupe, puis combinez avec un statut. Effacez la recherche pour élargir les résultats.")],[biomeText("Titre d’un projet"),biomeText("Ouvre son cahier. Les fichiers et les livraisons sont accessibles dans les onglets du projet.")]],note:biomeText("Actualiser relit les dossiers du catalogue. Les indicateurs « En cours » et « En validation » correspondent aux statuts enregistrés, pas à un calcul automatique d’avancement.")},
     accounting:{title:biomeText("Temps autonome et participation au bilan"),intro:biomeText("Les durées s’ajoutent à celles du cahier. Le périmètre du bilan est un choix indépendant : exclure un projet ne supprime aucune saisie."),actions:[[biomeText("Exclure ce projet"),biomeText("Cochez puis enregistrez pour le retirer de tous les bilans et exports, pour toutes les périodes. Décochez et enregistrez pour le réintégrer.")],[biomeText("Saisir du temps"),biomeText("Choisissez une date et une durée sans créer de note. Une estimation historique peut cumuler plusieurs journées ; la date choisie détermine sa place dans le bilan.")],['Corriger / retirer',biomeText("Modifiez les durées autonomes depuis leur tableau. Pour une durée liée à une note, utilisez Voir l’entrée. L’historique des corrections reste conservé.")]],note:biomeText("Ne ressaisissez pas un total qui inclut déjà les séances du cahier. Une durée absente reste inconnue ; un zéro saisi est une donnée explicite. Les estimations restent identifiables dans les bilans.")},
     create:{title:biomeText("Créer le dossier du projet"),intro:biomeText("Trois informations suffisent pour commencer : titre, utilisateur et demande initiale. Le cadrage pourra être complété ensuite."),actions:[[biomeText("Importer une demande"),biomeText("Les champs explicitement nommés d’un message peuvent préremplir les champs vides. Vérifiez toujours les valeurs proposées.")],[biomeText("Dossier des originaux"),biomeText("Lie l’emplacement des images sans les copier. Ce choix peut attendre si les images ne sont pas encore disponibles.")],[biomeText("Créer et ouvrir"),biomeText("Crée le dossier documentaire et conserve la demande dans le nouveau cahier.")]],note:biomeText("L’email et le groupe sont facultatifs. Un mail libre ne permet pas de déduire automatiquement toutes les coordonnées.")},
     notebook:{title:biomeText("Tenir le cahier du projet"),intro:biomeText("Retrouvez les événements passés dans le cahier et ce qu’il reste à faire dans les repères du projet."),actions:[[biomeText("Ajouter une entrée"),biomeText("Notez un événement daté avec, si utile, sa durée en heures et minutes.")],[biomeText("Importer un échange"),biomeText("Prépare une entrée à partir d’un message ou d’un texte. Relisez le contenu avant de l’enregistrer.")],[biomeText("Filtrer par tag"),biomeText("Cliquez sur une pastille pour retrouver les entrées qui portent ce tag. « Effacer » remet à zéro la recherche et les filtres.")],[biomeText("Prochaine étape et notes épinglées"),biomeText("La prochaine étape reprend le champ du cadrage. Épinglez les informations à garder sous les yeux quand vous revenez sur le projet.")]],note:biomeText("Les durées renseignées alimentent le bilan à la date de la séance. Laissez les deux champs vides si la durée est inconnue.")},

@@ -1,2 +1,4 @@
 # Local Outlook reader (MIT); installed in vendor/ for the current prototype.
 python-oxmsg==0.0.2
+reportlab==4.4.9
+pypdf==6.10.2

@@ -25,10 +25,12 @@ def folder_info(root):
         match = re.match(r'^\d{4}-\d{2}-\d{2}', root.name)
         date = match[0] if match else 'undated'
     identity = hashlib.sha256(project['id'].encode()).hexdigest()[:8]
-    parts = [date, slug(project.get('group'), 22), slug(project.get('contact'), 22), slug(project['title'], 48), identity]
+    prefix = '_'.join(filter(None, (date, slug(project.get('group'), 22), slug(project.get('contact'), 22))))
+    title = slug(project['title'], 48)
     records = load(root/'records/datasets.json')
     structured = next((x for x in records if x.get('data_folder_root') and x.get('role')=='original'), None)
-    return {'suggested_name': '_'.join(x for x in parts if x), 'layout': list(LAYOUT),
+    return {'suggested_name': '_'.join(filter(None, (prefix, title, identity))),
+            'name_parts': {'prefix': prefix, 'title': title, 'identity': identity}, 'layout': list(LAYOUT),
             'structured': structured, 'default_raw': structured['location'] if structured else None}
 
 
